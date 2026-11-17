@@ -56,6 +56,8 @@ class _DrawingEditorState extends State<DrawingEditor> {
   bool _saving = false, _allowPop = false;
   int? _selected;
   final Set<int> _selectedIndices = {};
+  List<DrawingElement> _copiedElements = [];
+  int _pasteCount = 0;
   Rect? _marquee;
   Offset? _marqueeStart;
   final Map<String, ui.Image> _images = {};
@@ -202,6 +204,33 @@ class _DrawingEditorState extends State<DrawingEditor> {
       shadow: _shadow,
     );
     _commit(updated);
+  }
+
+  void _copy() {
+    if (_selectedIndices.isEmpty) return;
+    setState(() {
+      _copiedElements = [
+        for (var i = 0; i < _elements.length; i++)
+          if (_selectedIndices.contains(i)) _elements[i],
+      ];
+      _pasteCount = 0;
+    });
+  }
+
+  void _paste() {
+    if (_copiedElements.isEmpty) return;
+    final offset = Offset(20, 20) * (++_pasteCount).toDouble();
+    final first = _elements.length;
+    _commit([
+      ..._elements,
+      for (final element in _copiedElements) element.translated(offset),
+    ]);
+    setState(() {
+      _select(_copiedElements.length == 1 ? first : null);
+      _selectedIndices.addAll(
+        List.generate(_copiedElements.length, (i) => first + i),
+      );
+    });
   }
 
   void _delete() {
@@ -716,6 +745,18 @@ class _DrawingEditorState extends State<DrawingEditor> {
                   _toggle('Outline', _outlined, (v) => _outlined = v),
                   _toggle('Shadow', _shadow, (v) => _shadow = v),
                 ],
+              ],
+              if (_section == _Section.select) ...[
+                TextButton.icon(
+                  onPressed: _selectedIndices.isEmpty ? null : _copy,
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Copy'),
+                ),
+                TextButton.icon(
+                  onPressed: _copiedElements.isEmpty ? null : _paste,
+                  icon: const Icon(Icons.paste_outlined),
+                  label: const Text('Paste'),
+                ),
               ],
               if (_selectedIndices.isNotEmpty) ...[
                 if (_selectedIndices.length > 1)

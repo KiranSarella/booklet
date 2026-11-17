@@ -159,6 +159,63 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('copy and paste duplicate selected shapes with undo and redo', (
+    tester,
+  ) async {
+    final original = DrawingElement(
+      tool: DrawingTool.rectangle,
+      points: const [Offset(400, 250), Offset(650, 500)],
+      filled: true,
+      fillColor: Colors.green,
+    );
+    final state = DrawingComponentState()
+      ..restore({
+        'elements': [original.toJson()],
+      });
+    await tester.pumpWidget(MaterialApp(home: DrawingEditor(state: state)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Copy'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Paste'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tapAt(screen(tester, const Offset(500, 350)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Copy'));
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(painter(tester).elements, hasLength(1));
+    for (var count = 1; count <= 2; count++) {
+      await tester.ensureVisible(find.text('Paste'));
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(painter(tester).elements, hasLength(count + 1));
+      expect(
+        painter(tester).elements.last.toJson(),
+        original.translated(Offset(20.0 * count, 20.0 * count)).toJson(),
+      );
+      expect(painter(tester).selectedIndices, {count});
+    }
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(painter(tester).elements, hasLength(2));
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pumpAndSettle();
+    expect(painter(tester).elements, hasLength(3));
+    expect(state.elements, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
   testWidgets('selected text can be rewritten and given word art styles', (
     tester,
   ) async {
@@ -300,6 +357,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(painter(tester).selectedIndices, {0, 1});
       expect(find.text('2 selected'), findsOneWidget);
+      await tester.ensureVisible(find.text('Copy'));
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(painter(tester).elements, hasLength(5));
+      expect(painter(tester).selectedIndices, {3, 4});
+      for (var i = 0; i < 2; i++) {
+        expect(
+          painter(tester).elements[i + 3].toJson(),
+          originals[i].translated(const Offset(20, 20)).toJson(),
+        );
+      }
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pumpAndSettle();
+      await tester.dragFrom(
+        screen(tester, const Offset(150, 150)),
+        screen(tester, const Offset(550, 350)) -
+            screen(tester, const Offset(150, 150)),
+      );
+      await tester.pumpAndSettle();
       await tester.dragFrom(
         screen(tester, const Offset(250, 250)),
         const Offset(30, 20),

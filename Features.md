@@ -50,3 +50,16 @@ DOCX imports Word documents into a new editable page with headings, basic bold/i
 TXT imports plain text into a new editable page, preserving paragraphs, line breaks, and indentation. Supports UTF-8 and UTF-16 with a byte-order mark. The filename becomes the page title. Maximum size: 10 MB.
 
 HTML accepts a website URL or local file. Wikipedia articles receive article-content cleanup, preserving headings, basic formatting, links, images, and captions while removing edit controls and navigation boxes. Tables, infobox layouts, equations, and complex styling may need manual adjustment. Web images remain linked to their source; pages requiring JavaScript or sign-in may not import.
+
+
+# Publishing feature
+
+Development reference: [Publishing and community contributions](.docs/PUBLISHING.md)
+covers the frontend, backend, local development, cloud/media storage, offline
+updates, contribution review, and phased implementation criteria.
+
+I got an idea, thinking that currently the .booklet is offline to that device. 
+- booklet will have a publish option (with a user account id), when they publish they can be visible on web dashboard (say booklets.co.in - like medium, gitbook like websites) with topic keywords.
+- other users can download that booklet to their device for offline, they if any new version exists they can sync. So each booklet will have published link within.
+- Useful for Universities, teachers, students, book writers, rearchers to maintian one booklet for their subject or concept and they can update to it over time. readers will sync when content is updated.
+- can this be used in IKS (indian knwlege systems)?
