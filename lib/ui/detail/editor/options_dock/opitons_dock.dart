@@ -14,8 +14,6 @@ class OptionsDock extends StatefulWidget {
     required this.onComponentTransformed,
     required this.onFocusBarToggled,
     required this.onComponentDeleted,
-    required this.onComponentsCopied,
-    required this.onComponentsPasted,
     required this.onListStyleChanged,
     required this.hasSelection,
     required this.hasFocusBar,
@@ -23,7 +21,6 @@ class OptionsDock extends StatefulWidget {
     required this.selectedListKind,
     required this.selectedListStyle,
     required this.selectedListStyleOptions,
-    required this.canPaste,
     required this.isReadOnly,
     this.canFormatText = false,
     this.activeInlineFormats = const {},
@@ -39,8 +36,6 @@ class OptionsDock extends StatefulWidget {
   final ValueChanged<String> onComponentTransformed;
   final VoidCallback onFocusBarToggled;
   final VoidCallback onComponentDeleted;
-  final VoidCallback onComponentsCopied;
-  final VoidCallback onComponentsPasted;
   final ValueChanged<String> onListStyleChanged;
   final bool hasSelection;
   final bool hasFocusBar;
@@ -48,7 +43,6 @@ class OptionsDock extends StatefulWidget {
   final String? selectedListKind;
   final String? selectedListStyle;
   final List<String> selectedListStyleOptions;
-  final bool canPaste;
   final bool isReadOnly;
   final bool canFormatText;
   final Set<String> activeInlineFormats;
@@ -306,32 +300,6 @@ class OptionsDockState extends State<OptionsDock> {
                   enabled: widget.hasSelection,
                 ),
                 const SizedBox(height: 80),
-                _DockButton(
-                  icon: Icons.copy_outlined,
-                  color: Colors.teal,
-                  tooltip: 'Copy component(s)',
-                  onPressed: widget.hasSelection
-                      ? () {
-                          widget.onComponentsCopied();
-                          dismissMenu();
-                        }
-                      : null,
-                  enabled: widget.hasSelection,
-                ),
-                const SizedBox(height: 20),
-                _DockButton(
-                  icon: Icons.content_paste,
-                  color: Colors.teal,
-                  tooltip: 'Paste component(s)',
-                  onPressed: widget.canPaste
-                      ? () {
-                          widget.onComponentsPasted();
-                          dismissMenu();
-                        }
-                      : null,
-                  enabled: widget.canPaste,
-                ),
-                const SizedBox(height: 20),
                 _DockButton(
                   icon: Icons.delete_outline,
                   color: Colors.red,

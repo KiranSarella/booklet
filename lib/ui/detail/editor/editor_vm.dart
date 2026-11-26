@@ -4,6 +4,7 @@ import 'package:booklet/ui/components/inbuilt_components/component_defs/code_blo
 
 import 'dart:convert';
 
+import 'package:booklet/ui/detail/editor/component_plain_text.dart';
 import 'package:booklet/ui/detail/editor/editor_search.dart';
 
 import 'package:booklet/ui/detail/editor/editor_history.dart';
@@ -1240,18 +1241,20 @@ class EditorVM {
 
   // MARK: - Copy / paste
 
-  List<ComponentSnapshot> captureSelectedComponents() {
+  Iterable<ComponentBox> get _selectedComponentsInPageOrder {
     if (_selectedComponents.isEmpty) {
       final selected = _selectedComponent;
-      return selected == null
-          ? const []
-          : [ComponentSnapshot.capture(selected)];
+      return selected == null ? const [] : [selected];
     }
-    return [
-      for (final box in components)
-        if (_selectedComponents.contains(box)) ComponentSnapshot.capture(box),
-    ];
+    return components.where(_selectedComponents.contains);
   }
+
+  List<ComponentSnapshot> captureSelectedComponents() =>
+      _selectedComponentsInPageOrder.map(ComponentSnapshot.capture).toList();
+
+  String selectedComponentsAsPlainText() => componentsAsPlainText(
+    _selectedComponentsInPageOrder.map((box) => box.component.state),
+  );
 
   List<ComponentBox> pasteComponents(List<ComponentSnapshot> snapshots) {
     return _transaction(() {

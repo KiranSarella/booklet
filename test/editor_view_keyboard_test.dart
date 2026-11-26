@@ -15,6 +15,76 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('copies selected components as plain text from the menu', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final settings = DocumentSettingsController();
+    final theme = PageSettingsController(settings);
+    final controller = EditorController(theme, settings);
+    final viewModel = controller.viewModel;
+    final bullet = viewModel.createComponentBelowType(1, 'bulleted_list');
+    final numbered = viewModel.createComponentBelowType(2, 'numbered_list');
+    (viewModel.components[1].component.state as TextComponentState)
+        .replaceDocument(
+          Document.fromJson([
+            {
+              'insert': 'Introduction',
+              'attributes': {'bold': true},
+            },
+            {'insert': '\n'},
+          ]),
+        );
+    (bullet.component.state as BulletedListComponentState)
+      ..symbol = '★'
+      ..nestingLevel = 1
+      ..replaceDocument(
+        Document.fromJson([
+          {'insert': 'Bullet\n'},
+        ]),
+      );
+    (numbered.component.state as NumberedListComponentState)
+      ..numberStyle = 'i.'
+      ..setCustomSequenceNumber(4)
+      ..replaceDocument(
+        Document.fromJson([
+          {'insert': 'Numbered\n'},
+        ]),
+      );
+    viewModel.selectComponent(numbered);
+    viewModel.selectComponentRange(viewModel.components[1]);
+
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [FlutterQuillLocalizations.delegate],
+        home: Scaffold(body: EditorView(controller: controller)),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Component actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy as plain text'));
+    await tester.pumpAndSettle();
+
+    expect(copied, 'Introduction\n  ★ Bullet\niv. Numbered');
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    theme.dispose();
+    settings.dispose();
+  });
+
   testWidgets('searching for an emoji replaces the bullet marker', (
     tester,
   ) async {

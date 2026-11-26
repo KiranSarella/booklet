@@ -18,6 +18,8 @@ import 'package:booklet/ui/detail/editor/table_of_contents_button.dart';
 import 'package:booklet/ui/detail/editor/options_dock/opitons_dock.dart';
 import 'package:booklet/ui/detail/editor/page_view/page_view.dart';
 
+enum _ComponentMenuAction { copy, copyAsPlainText, paste }
+
 class EditorView extends StatefulWidget {
   const EditorView({super.key, required this.controller});
 
@@ -616,6 +618,11 @@ May this day of your birth be auspicious!
           final matches = _searchMatches;
           final widePage =
               widget.controller.editorTheme.pageWidth == PageWidth.wide;
+          const pageMargin = 90.0;
+          const minimapLeft = 64.0;
+          const minimapWidth = 172.0;
+          const minimapGap = 16.0;
+          final pageTop = widePage && !_showMinimap ? 0.0 : pageMargin;
           return Stack(
             children: [
               GestureDetector(
@@ -632,14 +639,14 @@ May this day of your birth be auspicious!
                       child: SingleChildScrollView(
                         key: _viewportKey,
                         controller: _scrollController,
-                        padding: widePage
-                            ? EdgeInsets.zero
-                            : EdgeInsets.fromLTRB(
-                                _showMinimap ? 210 : 90,
-                                90,
-                                90,
-                                90,
-                              ),
+                        padding: EdgeInsets.fromLTRB(
+                          _showMinimap
+                              ? minimapLeft + minimapWidth + minimapGap
+                              : (widePage ? 0 : pageMargin),
+                          pageTop,
+                          widePage ? 0 : pageMargin,
+                          widePage ? 0 : pageMargin,
+                        ),
                         child: Container(
                           decoration: BoxDecoration(
                             boxShadow: widePage
@@ -710,12 +717,53 @@ May this day of your birth be auspicious!
                   onPressed: _openSearch,
                 ),
               ),
+              if (!widget.controller.documentSettingsController.isReadOnly)
+                Positioned(
+                  top: 226,
+                  left: 12,
+                  child: PopupMenuButton<_ComponentMenuAction>(
+                    tooltip: 'Component actions',
+                    icon: const Icon(Icons.menu),
+                    position: PopupMenuPosition.under,
+                    onSelected: (action) async {
+                      switch (action) {
+                        case _ComponentMenuAction.copy:
+                          copySelectedComponents();
+                        case _ComponentMenuAction.copyAsPlainText:
+                          final text = _viewModel
+                              .selectedComponentsAsPlainText();
+                          if (text.isNotEmpty) {
+                            await Clipboard.setData(ClipboardData(text: text));
+                          }
+                        case _ComponentMenuAction.paste:
+                          pasteComponents();
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: _ComponentMenuAction.copy,
+                        enabled: _viewModel.selectedComponent != null,
+                        child: const Text('Copy components'),
+                      ),
+                      PopupMenuItem(
+                        value: _ComponentMenuAction.copyAsPlainText,
+                        enabled: _viewModel.selectedComponent != null,
+                        child: const Text('Copy as plain text'),
+                      ),
+                      PopupMenuItem(
+                        value: _ComponentMenuAction.paste,
+                        enabled: widget.controller.canPasteComponents,
+                        child: const Text('Paste components'),
+                      ),
+                    ],
+                  ),
+                ),
               if (_showMinimap)
                 Positioned(
-                  top: 230,
+                  top: pageTop,
                   bottom: 24,
-                  left: 12,
-                  width: 172,
+                  left: minimapLeft,
+                  width: minimapWidth,
                   child: EditorMinimap(
                     components: List.of(_viewModel.components),
                     scrollController: _scrollController,
@@ -751,8 +799,6 @@ May this day of your birth be auspicious!
                   onFocusBarToggled: () =>
                       setState(_viewModel.toggleFocusBarOnSelection),
                   onComponentDeleted: deleteSelectedComponent,
-                  onComponentsCopied: copySelectedComponents,
-                  onComponentsPasted: pasteComponents,
                   onListStyleChanged: (style) =>
                       _viewModel.setSelectedListStyle(style),
                   hasSelection: _viewModel.selectedComponent != null,
@@ -762,7 +808,6 @@ May this day of your birth be auspicious!
                   selectedListKind: _viewModel.selectedListKind,
                   selectedListStyle: _viewModel.selectedListStyle,
                   selectedListStyleOptions: _viewModel.selectedListStyleOptions,
-                  canPaste: widget.controller.canPasteComponents,
                   isReadOnly:
                       widget.controller.documentSettingsController.isReadOnly,
                 ),
