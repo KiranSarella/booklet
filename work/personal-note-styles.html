@@ -1,0 +1,75 @@
+<div id="booklet-note-preview" class="viz-carousel viz-dotted-background" aria-label="Personal note styles">
+  <section data-variant="Quiet inset">
+    <article class="note-page">
+      <h3>Learning and memory</h3>
+      <p>Retrieval practice strengthens recall. Close the book and try to explain the idea from memory.</p>
+      <aside class="personal-note" aria-label="Personal note">
+        <span class="note-label">My note</span>
+        <p>This explains why rereading feels easy. I recognize the words, but I still can’t explain the idea with the book closed.</p>
+      </aside>
+      <p>Check your explanation against the source and revisit what you missed.</p>
+    </article>
+  </section>
+  <section data-variant="Typewriter" hidden>
+    <article class="note-page">
+      <h3>Learning and memory</h3>
+      <p>Retrieval practice strengthens recall. Close the book and try to explain the idea from memory.</p>
+      <aside class="personal-note typewriter" aria-label="Personal note">
+        <span class="note-label">My note</span>
+        <p>This explains why rereading feels easy. I recognize the words, but I still can’t explain the idea with the book closed.</p>
+      </aside>
+      <p>Check your explanation against the source and revisit what you missed.</p>
+    </article>
+  </section>
+</div>
+<style>
+  #booklet-note-preview section { min-block-size: 345px; padding: 18px 12px; }
+  #booklet-note-preview .note-page {
+    box-sizing: border-box; max-inline-size: 570px; margin: auto;
+    padding: 22px clamp(16px, 5vw, 40px);
+    font: 15px/1.55 system-ui, sans-serif;
+    background: light-dark(#fffdf8, #22211e);
+    color: light-dark(#222321, #f0eee8);
+    border: 1px solid light-dark(#e3ded4, #49453e); border-radius: 8px;
+  }
+  #booklet-note-preview h3 { font-size: 19px; margin: 0 0 10px; }
+  #booklet-note-preview p { margin: 0; }
+  #booklet-note-preview .personal-note {
+    margin: 12px clamp(4px, 5vw, 12px);
+    padding: 9px 12px;
+    border-radius: 4px;
+    background: light-dark(#f0ede5, #302e29);
+    color: light-dark(#343431, #e4e0d8);
+  }
+  #booklet-note-preview .note-label {
+    display: block; margin-block-end: 3px;
+    font: 600 12px/1.4 system-ui, sans-serif;
+    color: light-dark(#605a51, #c1b8aa);
+  }
+  #booklet-note-preview .typewriter {
+    background: transparent;
+    font-family: "Courier New", monospace;
+    color: light-dark(#5c574e, #c1b8aa);
+  }
+  @media (max-width: 410px) {
+    #booklet-note-preview section { min-block-size: 425px; }
+  }
+</style>
+<script>
+(() => {
+  if (!globalThis.Tweak) return;
+  const root = document.getElementById("booklet-note-preview");
+  for (const note of root.querySelectorAll(".personal-note")) {
+    const state = { inset: 12, tone: note.classList.contains("typewriter") ? "Soft gray" : "Dark" };
+    function render() {
+      note.style.marginInline = "clamp(4px, 5vw, " + state.inset + "px)";
+      note.style.color = state.tone === "Dark"
+        ? "light-dark(#343431, #e4e0d8)"
+        : "light-dark(#5c574e, #c1b8aa)";
+    }
+    const tweak = new globalThis.Tweak({ container: note, onChange: render });
+    tweak.addSlider(state, "inset", { label: "Side inset", min: 4, max: 40, unit: "px" });
+    tweak.addSelect(state, "tone", { label: "Text tone", options: ["Dark", "Soft gray"] });
+  }
+})();
+</script>

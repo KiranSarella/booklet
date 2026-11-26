@@ -212,7 +212,11 @@ class BulletedListComponentState extends ListItemComponentState {
   String _symbol = '•';
   String get symbol => _symbol;
   set symbol(String value) {
-    if (!symbols.contains(value) || _symbol == value) return;
+    if (_symbol == value ||
+        value.trim().isEmpty ||
+        value.characters.length != 1) {
+      return;
+    }
     _symbol = value;
     notifyListeners();
   }
@@ -227,7 +231,15 @@ class NumberedListComponentState extends ListItemComponentState {
     this.numberStyle = numberStyle;
   }
 
-  static const numberStyles = ['1.', 'a.', 'i.', '1)'];
+  static const numberStyles = ['1.', 'a.', 'i.', '1)', 'Custom'];
+
+  String? _customMarker;
+  String? get customMarker => _customMarker;
+  set customMarker(String? value) {
+    if (_customMarker == value) return;
+    _customMarker = value;
+    notifyListeners();
+  }
 
   int _sequenceNumber = 1;
   int? _customSequenceNumber;
@@ -248,11 +260,15 @@ class NumberedListComponentState extends ListItemComponentState {
   String get numberStyle => _numberStyle;
   set numberStyle(String value) {
     if (!numberStyles.contains(value) || _numberStyle == value) return;
+    if (value == 'Custom' && _customMarker == null) {
+      _customMarker = formatNumber(sequenceNumber);
+    }
     _numberStyle = value;
     notifyListeners();
   }
 
   String formatNumber(int number) => switch (numberStyle) {
+    'Custom' => customMarker ?? '$number.',
     'a.' => '${_alphabeticNumber(number)}.',
     'i.' => '${_romanNumber(number)}.',
     '1)' => '$number)',

@@ -1,6 +1,7 @@
 import 'package:booklet/ui/components/composed/composition.dart';
 import 'package:booklet/application/page_settings_controller.dart';
 import 'package:booklet/ui/detail/editor/options_dock/add_component_menu.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
 
 class OptionsDock extends StatefulWidget {
@@ -66,7 +67,9 @@ class OptionsDockState extends State<OptionsDock> {
   @override
   void didUpdateWidget(covariant OptionsDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isReadOnly && !oldWidget.isReadOnly) {
+    if ((widget.isReadOnly && !oldWidget.isReadOnly) ||
+        (_openMenu == 'list' &&
+            widget.selectedListKind != oldWidget.selectedListKind)) {
       _openMenu = null;
     }
     if (_openMenu == 'format' && !widget.canFormatText) {
@@ -82,6 +85,20 @@ class OptionsDockState extends State<OptionsDock> {
 
   void _toggleMenu(String menu) {
     setState(() => _openMenu = _openMenu == menu ? null : menu);
+  }
+
+  Future<void> _chooseEmoji() async {
+    dismissMenu();
+    final emoji = await showDialog<String>(
+      context: context,
+      builder: (context) => const _BulletEmojiDialog(),
+    );
+    if (emoji != null &&
+        mounted &&
+        !widget.isReadOnly &&
+        widget.selectedListKind == 'bullet') {
+      widget.onListStyleChanged(emoji);
+    }
   }
 
   @override
@@ -114,6 +131,7 @@ class OptionsDockState extends State<OptionsDock> {
               kind: widget.selectedListKind!,
               selectedStyle: widget.selectedListStyle,
               options: widget.selectedListStyleOptions,
+              onChooseEmoji: _chooseEmoji,
               onSelected: (style) {
                 widget.onListStyleChanged(style);
                 dismissMenu();
@@ -354,12 +372,14 @@ class _ListOptionsMenu extends StatelessWidget {
     required this.kind,
     required this.selectedStyle,
     required this.options,
+    required this.onChooseEmoji,
     required this.onSelected,
   });
 
   final String kind;
   final String? selectedStyle;
   final List<String> options;
+  final VoidCallback onChooseEmoji;
   final ValueChanged<String> onSelected;
 
   @override
@@ -398,7 +418,111 @@ class _ListOptionsMenu extends StatelessWidget {
                   ),
                 ),
               ),
+            if (kind == 'bullet')
+              TextButton(
+                onPressed: onChooseEmoji,
+                child: const Text('Choose emoji'),
+              ),
             const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BulletEmojiDialog extends StatelessWidget {
+  const _BulletEmojiDialog();
+
+  // The picker matches each query word against the start of a keyword.
+  static final _keywordSeparator = RegExp(r'[\s\p{P}]+', unicode: true);
+  static final _emojiSet = [
+    for (final category in emojiSetEnglish)
+      CategoryEmoji(category.category, [
+        for (final emoji in category.emoji)
+          emoji.copyWith(
+            name: {
+              ...emoji.keywords,
+              ...emoji.name
+                  .split(_keywordSeparator)
+                  .where((word) => word.isNotEmpty),
+            }.join(' | '),
+          ),
+      ]),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 420,
+        height: 340,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Choose emoji',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: EmojiPicker(
+                onEmojiSelected: (_, emoji) =>
+                    Navigator.of(context).pop(emoji.emoji),
+                config: Config(
+                  height: null,
+                  emojiSet: (_) => _emojiSet,
+                  viewOrderConfig: const ViewOrderConfig(
+                    top: EmojiPickerItem.searchBar,
+                    middle: EmojiPickerItem.categoryBar,
+                    bottom: EmojiPickerItem.emojiView,
+                  ),
+                  emojiViewConfig: EmojiViewConfig(
+                    backgroundColor: colors.surface,
+                    loadingIndicator: const Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                  categoryViewConfig: CategoryViewConfig(
+                    initCategory: Category.SMILEYS,
+                    backgroundColor: colors.surfaceContainer,
+                    iconColor: colors.onSurfaceVariant,
+                    iconColorSelected: colors.primary,
+                    indicatorColor: colors.primary,
+                  ),
+                  bottomActionBarConfig: BottomActionBarConfig(
+                    customBottomActionBar: (_, _, showSearch) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: showSearch,
+                        icon: const Icon(Icons.search),
+                        label: const Text('Search emoji'),
+                      ),
+                    ),
+                  ),
+                  searchViewConfig: SearchViewConfig(
+                    backgroundColor: colors.surface,
+                    buttonIconColor: colors.onSurfaceVariant,
+                    hintText: 'Search emoji',
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

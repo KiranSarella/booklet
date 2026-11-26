@@ -170,14 +170,15 @@ void main() {
       final packagePath = '${tempDir.path}/test_booklet';
       final bullet = InbuiltComponents.prepareCompoent('bullet-1', 'bulleted_list');
       final bulletState = bullet.state as BulletedListComponentState
-        ..symbol = '→'
+        ..symbol = '👩🏽‍🚀'
         ..nestingLevel = 2;
       final numbered = InbuiltComponents.prepareCompoent(
         'numbered-1',
         'numbered_list',
       );
       final numberedState = numbered.state as NumberedListComponentState
-        ..numberStyle = 'i.'
+        ..numberStyle = 'Custom'
+        ..customMarker = '1st'
         ..nestingLevel = 1;
       final checklist = InbuiltComponents.prepareCompoent(
         'checklist-1',
@@ -209,9 +210,11 @@ void main() {
       final loadedChecklist = loadedPage.components[2].component.state
           as ChecklistComponentState;
 
-      expect(loadedBullet.symbol, '→');
+      expect(loadedBullet.symbol, '👩🏽‍🚀');
       expect(loadedBullet.nestingLevel, 2);
-      expect(loadedNumbered.numberStyle, 'i.');
+      expect(loadedNumbered.numberStyle, 'Custom');
+      expect(loadedNumbered.customMarker, '1st');
+      expect(loadedNumbered.formatNumber(9), '1st');
       expect(loadedNumbered.nestingLevel, 1);
       expect(loadedChecklist.isChecked, isTrue);
       expect(loadedChecklist.nestingLevel, 3);

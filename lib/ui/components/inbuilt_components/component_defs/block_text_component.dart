@@ -28,7 +28,6 @@ class BlockTextComponent with TextComponentStateOwner implements Component {
         theme.baseFontSize * percent / 100;
 
     TextStyle textStyle = TextStyle(
-      fontFamily: theme.bodyFontFamily,
       letterSpacing: theme.letterSpacing + 1.2,
       wordSpacing: theme.wordSpacing,
       fontSize: fontSizePercent(100),

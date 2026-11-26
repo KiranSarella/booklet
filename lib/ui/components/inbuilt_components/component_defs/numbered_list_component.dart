@@ -40,6 +40,7 @@ class NumberedListComponent with TextComponentStateOwner implements Component {
       fontWeight: FontWeight.w300,
       color: theme.textColor,
       height: theme.lineHeight ?? 1.5,
+      leadingDistribution: TextLeadingDistribution.proportional,
     );
 
     return Padding(
@@ -50,12 +51,12 @@ class NumberedListComponent with TextComponentStateOwner implements Component {
           Padding(
             padding: EdgeInsets.only(top: editorPadding.top),
             child: SizedBox(
-              width: 52,
+              width: listState.numberStyle == 'Custom' ? 96 : 52,
               child: _EditableListNumber(
                 state: listState,
-                color: theme.styleColor,
-                fontSize: theme.baseFontSize,
-                fontFamily: theme.bodyFontFamily,
+                readOnly: theme.documentSettingsController.isReadOnly,
+                onSelect: onSelect,
+                textStyle: textStyle.copyWith(color: theme.styleColor),
               ),
             ),
           ),
@@ -86,15 +87,15 @@ class NumberedListComponent with TextComponentStateOwner implements Component {
 class _EditableListNumber extends StatefulWidget {
   const _EditableListNumber({
     required this.state,
-    required this.color,
-    required this.fontSize,
-    required this.fontFamily,
+    required this.readOnly,
+    required this.onSelect,
+    required this.textStyle,
   });
 
   final NumberedListComponentState state;
-  final Color color;
-  final double fontSize;
-  final String? fontFamily;
+  final bool readOnly;
+  final VoidCallback onSelect;
+  final TextStyle textStyle;
 
   @override
   State<_EditableListNumber> createState() => _EditableListNumberState();
@@ -110,7 +111,7 @@ class _EditableListNumberState extends State<_EditableListNumber> {
     _controller = TextEditingController(
       text: widget.state.formatNumber(widget.state.sequenceNumber),
     );
-    _focusNode = FocusNode();
+    _focusNode = FocusNode()..addListener(_handleFocus);
     widget.state.addListener(_syncNumber);
   }
 
@@ -124,6 +125,15 @@ class _EditableListNumberState extends State<_EditableListNumber> {
     }
   }
 
+  void _handleFocus() {
+    widget.state.isFocused = _focusNode.hasFocus;
+    if (_focusNode.hasFocus) {
+      widget.onSelect();
+    } else {
+      _commitNumber(_controller.text);
+    }
+  }
+
   void _syncNumber() {
     if (_focusNode.hasFocus) return;
     final text = widget.state.formatNumber(widget.state.sequenceNumber);
@@ -131,6 +141,12 @@ class _EditableListNumberState extends State<_EditableListNumber> {
   }
 
   void _commitNumber(String input) {
+    if (widget.readOnly) return;
+    if (widget.state.numberStyle == 'Custom') {
+      widget.state.customMarker = input;
+      _focusNode.unfocus();
+      return;
+    }
     final match = RegExp(r'^\s*(\d+)\s*[.)]?\s*$').firstMatch(input);
     final value = match == null ? null : int.tryParse(match.group(1)!);
     if (value == null || value < 1) {
@@ -146,6 +162,7 @@ class _EditableListNumberState extends State<_EditableListNumber> {
   void dispose() {
     widget.state.removeListener(_syncNumber);
     _controller.dispose();
+    _focusNode.removeListener(_handleFocus);
     _focusNode.dispose();
     super.dispose();
   }
@@ -155,6 +172,12 @@ class _EditableListNumberState extends State<_EditableListNumber> {
     _syncNumber();
     return TextField(
       controller: _controller,
+      readOnly: widget.readOnly,
+      autocorrect: false,
+      enableSuggestions: false,
+      onChanged: widget.state.numberStyle == 'Custom'
+          ? (value) => widget.state.customMarker = value
+          : null,
       focusNode: _focusNode,
       onSubmitted: _commitNumber,
       onTap: () => _controller.selection = TextSelection(
@@ -162,18 +185,16 @@ class _EditableListNumberState extends State<_EditableListNumber> {
         extentOffset: _controller.text.length,
       ),
       textAlign: TextAlign.center,
-      style: TextStyle(
-        fontFamily: widget.fontFamily,
-        color: widget.color,
-        fontSize: widget.fontSize,
-        height: 1.5,
-      ),
+      style: widget.textStyle,
+      strutStyle: StrutStyle.fromTextStyle(widget.textStyle),
       decoration: const InputDecoration(
         isDense: true,
         border: InputBorder.none,
         contentPadding: EdgeInsets.zero,
       ),
-      keyboardType: TextInputType.number,
+      keyboardType: widget.state.numberStyle == 'Custom'
+          ? TextInputType.text
+          : TextInputType.number,
     );
   }
 }

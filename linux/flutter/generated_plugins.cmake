@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   desktop_drop
   desktop_multi_window
+  emoji_picker_flutter
   file_selector_linux
   url_launcher_linux
   webview_all_linux

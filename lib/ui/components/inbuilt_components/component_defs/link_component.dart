@@ -45,6 +45,7 @@ class LinkComponent implements Component {
       onSelect: onSelect,
       readOnly: theme.documentSettingsController.isReadOnly,
       styleColor: theme.styleColor,
+      fontFamily: theme.bodyFontFamily,
     );
   }
 }
@@ -57,6 +58,7 @@ class LinkComponentView extends StatefulWidget {
     required this.onSelect,
     this.readOnly = false,
     this.styleColor,
+    this.fontFamily,
   });
 
   final LinkComponentState state;
@@ -64,6 +66,7 @@ class LinkComponentView extends StatefulWidget {
   final VoidCallback onSelect;
   final bool readOnly;
   final Color? styleColor;
+  final String? fontFamily;
 
   @override
   State<LinkComponentView> createState() => _LinkComponentViewState();
@@ -150,6 +153,7 @@ class _LinkComponentViewState extends State<LinkComponentView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
+                style: TextStyle(fontFamily: widget.fontFamily),
                 controller: widget.state.urlController,
                 focusNode: widget.state.urlFocusNode,
                 keyboardType: TextInputType.url,
@@ -163,6 +167,7 @@ class _LinkComponentViewState extends State<LinkComponentView> {
               ),
               const SizedBox(height: 8),
               TextField(
+                style: TextStyle(fontFamily: widget.fontFamily),
                 controller: widget.state.titleController,
                 focusNode: widget.state.titleFocusNode,
                 textInputAction: TextInputAction.done,
@@ -199,7 +204,10 @@ class _LinkComponentViewState extends State<LinkComponentView> {
               Flexible(
                 child: Text(
                   visibleText.isEmpty ? 'Add a link' : visibleText,
-                  style: TextStyle(color: colorScheme.primary),
+                  style: TextStyle(
+                    color: colorScheme.primary,
+                    fontFamily: widget.fontFamily,
+                  ),
                 ),
               ),
               IconButton(

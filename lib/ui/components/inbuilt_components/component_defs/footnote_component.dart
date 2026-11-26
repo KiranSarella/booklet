@@ -28,7 +28,6 @@ class FootnoteComponent with TextComponentStateOwner implements Component {
         theme.baseFontSize * percent / 100;
 
     TextStyle textStyle = TextStyle(
-      fontFamily: theme.bodyFontFamily,
       height: theme.lineHeight,
       letterSpacing: theme.letterSpacing,
       wordSpacing: theme.wordSpacing,

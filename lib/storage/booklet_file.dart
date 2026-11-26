@@ -752,6 +752,8 @@ class BookletFile {
           } else if (componentState is NumberedListComponentState) {
             componentState.numberStyle =
                 componentJson['numberStyle'] as String? ?? '1.';
+            componentState.customMarker =
+                componentJson['customMarker'] as String?;
             final customNumber = componentJson['customSequenceNumber'];
             if (customNumber is num) {
               componentState.setCustomSequenceNumber(customNumber.toInt());
@@ -1152,6 +1154,7 @@ class BookletFile {
     if (state is NumberedListComponentState) {
       return {
         'numberStyle': state.numberStyle,
+        if (state.customMarker != null) 'customMarker': state.customMarker,
         'nestingLevel': state.nestingLevel,
         if (state.customSequenceNumber != null)
           'customSequenceNumber': state.customSequenceNumber,

@@ -15,6 +15,51 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('searching for an emoji replaces the bullet marker', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final settings = DocumentSettingsController();
+    final theme = PageSettingsController(settings);
+    final controller = EditorController(theme, settings);
+    final bullet = controller.viewModel.createComponentBelowType(
+      1,
+      'bulleted_list',
+    );
+    final state = bullet.component.state as BulletedListComponentState;
+    controller.viewModel.selectComponent(bullet);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [FlutterQuillLocalizations.delegate],
+        home: Scaffold(body: EditorView(controller: controller)),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Choose emoji')).dy,
+      greaterThan(tester.getBottomLeft(find.text('◆')).dy),
+    );
+    await tester.tap(find.text('Choose emoji'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search emoji'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'flag India');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('🇮🇳'));
+    await tester.pumpAndSettle();
+
+    expect(state.symbol, '🇮🇳');
+    expect(find.text('🇮🇳'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    theme.dispose();
+    settings.dispose();
+  });
+
   testWidgets(
     'nested text selection enables inline formatting for the focused child only',
     (tester) async {

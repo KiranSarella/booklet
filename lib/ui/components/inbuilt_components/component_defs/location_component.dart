@@ -53,6 +53,7 @@ class LocationComponent implements Component {
     isSelected: isSelected,
     readOnly: theme.documentSettingsController.isReadOnly,
     onSelect: onSelect,
+    fontFamily: theme.bodyFontFamily,
   );
 }
 
@@ -63,11 +64,13 @@ class LocationComponentView extends StatelessWidget {
     required this.isSelected,
     required this.readOnly,
     required this.onSelect,
+    this.fontFamily,
   });
   final LocationComponentState state;
   final bool isSelected;
   final bool readOnly;
   final VoidCallback onSelect;
+  final String? fontFamily;
 
   static Uri mapsUri(
     double latitude,
@@ -159,6 +162,7 @@ class LocationComponentView extends StatelessWidget {
                     Expanded(
                       child: editing
                           ? TextField(
+                              style: TextStyle(fontFamily: fontFamily),
                               controller: state.nameController,
                               decoration: const InputDecoration(
                                 labelText: 'Location',
@@ -176,7 +180,8 @@ class LocationComponentView extends StatelessWidget {
                               state.nameController.text.trim().isEmpty
                                   ? 'Location'
                                   : state.nameController.text.trim(),
-                              style: Theme.of(context).textTheme.titleMedium,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontFamily: fontFamily),
                             ),
                     ),
                   ],
@@ -215,7 +220,10 @@ class LocationComponentView extends StatelessWidget {
                         : (readOnly
                               ? 'No coordinates saved'
                               : 'Add latitude and longitude'),
-                    style: TextStyle(color: colors.onSurfaceVariant),
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontFamily: fontFamily,
+                    ),
                   ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -259,6 +267,7 @@ class LocationComponentView extends StatelessWidget {
     double limit,
     FocusNode? focusNode,
   ) => TextField(
+    style: TextStyle(fontFamily: fontFamily),
     controller: controller,
     focusNode: focusNode,
     keyboardType: const TextInputType.numberWithOptions(
