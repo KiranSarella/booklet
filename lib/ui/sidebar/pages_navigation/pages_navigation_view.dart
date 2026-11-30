@@ -90,6 +90,7 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedPagePath = widget.controller.selectedPagePath;
     return Container(
       width: widget.width,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -148,7 +149,7 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
                         node: group,
                         depth: 0,
                         isReadOnly: widget.isReadOnly,
-                        selectedPageId: widget.controller.selectedPageId,
+                        selectedPagePath: selectedPagePath,
                         selectedNode: widget.controller.selectedNode,
                         onSelected: widget.onPageSelected,
                         editingNode: _editingNode,
@@ -173,7 +174,7 @@ class _NavigationBranch extends StatefulWidget {
     required this.node,
     required this.depth,
     required this.isReadOnly,
-    required this.selectedPageId,
+    required this.selectedPagePath,
     required this.selectedNode,
     required this.onSelected,
     required this.editingNode,
@@ -187,7 +188,7 @@ class _NavigationBranch extends StatefulWidget {
   final NavigationNode node;
   final int depth;
   final bool isReadOnly;
-  final String? selectedPageId;
+  final Set<NavigationNode> selectedPagePath;
   final NavigationNode? selectedNode;
   final ValueChanged<NavigationNode> onSelected;
   final NavigationNode? editingNode;
@@ -370,6 +371,12 @@ class _NavigationBranchState extends State<_NavigationBranch> {
     final hasChildren = node.children.isNotEmpty;
     final canExpand = !node.isGroup && hasChildren;
     final isSelected = widget.selectedNode == node;
+    final isInSelectedPagePath = widget.selectedPagePath.contains(node);
+    final colorScheme = Theme.of(context).colorScheme;
+    final selectedPathColor = colorScheme.brightness == Brightness.dark
+        ? const Color.fromARGB(255, 31, 216, 245)
+        : const Color.fromARGB(255, 22, 119, 230);
+    final pathTint = isInSelectedPagePath ? selectedPathColor : null;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -405,15 +412,13 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                       bottom: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
+                      color: isSelected ? colorScheme.primaryContainer : null,
                       border:
                           _isDragging ||
                               (candidates.isNotEmpty &&
                                   _activeDropZone == _NavigationDropZone.into)
                           ? Border.all(
-                              color: Theme.of(context).colorScheme.primary,
+                              color: colorScheme.primary,
                               width: _isDragging ? 1.5 : 2,
                             )
                           : null,
@@ -439,6 +444,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                             ? Icons.expand_more
                                             : Icons.chevron_right,
                                         size: 18,
+                                        color: pathTint,
                                       ),
                                       onPressed: () {
                                         node.isExpanded = !node.isExpanded;
@@ -455,7 +461,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                   : Icon(
                                       node.icon,
                                       size: 16,
-                                      color: Colors.grey,
+                                      color: pathTint ?? Colors.grey,
                                     ),
                             ),
                             const SizedBox(width: 8),
@@ -471,9 +477,10 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                         border: InputBorder.none,
                                         contentPadding: EdgeInsets.zero,
                                       ),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w500,
+                                        color: pathTint,
                                       ),
                                     )
                                   : Text(
@@ -481,16 +488,17 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        fontWeight: node.isGroup
+                                        fontWeight: isInSelectedPagePath
+                                            ? (node.isGroup
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w700)
+                                            : node.isGroup
                                             ? FontWeight.w700
                                             : node.isAssetsFolder
                                             ? FontWeight.w400
                                             : FontWeight.w500,
-                                        color: // node.isAssetsFolder ? Colors.grey :
-                                        Theme.of(context)
-                                            .colorScheme
-                                            .onSurface,
-                                        // fontStyle: node.isAssetsFolder ? . : .normal
+                                        color:
+                                            pathTint ?? colorScheme.onSurface,
                                       ),
                                     ),
                             ),
@@ -526,7 +534,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                 node: child,
                 depth: widget.depth + 1,
                 isReadOnly: widget.isReadOnly,
-                selectedPageId: widget.selectedPageId,
+                selectedPagePath: widget.selectedPagePath,
                 selectedNode: widget.selectedNode,
                 onSelected: widget.onSelected,
                 editingNode: widget.editingNode,

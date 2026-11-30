@@ -105,16 +105,14 @@ void main() {
         loadedAssetFolder.assets.single,
       );
       editor.assetManagerController.renameSelectedAsset('after');
+      editor.assetManagerController.setLayout(AssetLayout.icons);
       await Future<void>.delayed(const Duration(milliseconds: 100));
 
-      final savedManifest = jsonDecode(
-        await File('$packagePath/content.json').readAsString(),
-      ) as Map<String, dynamic>;
-      final savedGroup = NavigationNode.fromJson(
-        (savedManifest['navigation'] as List).single as Map<String, dynamic>,
-      );
+      final savedManifest = await BookletFile.loadManifestAtPath(packagePath);
+      final savedGroup = savedManifest.groups.single;
       expect(savedGroup.title, 'Renamed group');
       expect(savedGroup.children.last.assets.single.name, 'after.txt');
+      expect(savedGroup.children.last.assetLayout, AssetLayout.icons);
     } finally {
       editor.dispose();
       await tempDir.delete(recursive: true);

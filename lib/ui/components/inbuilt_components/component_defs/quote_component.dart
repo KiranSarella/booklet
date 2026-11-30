@@ -83,7 +83,7 @@ class QuoteComponent implements Component {
                   height: theme.lineHeight,
                   letterSpacing: theme.letterSpacing,
                   wordSpacing: theme.wordSpacing,
-                  fontSize: fontSizePercent(200),
+                  fontSize: fontSizePercent(160),
                   color: theme.styleColor,
                 ),
               ),

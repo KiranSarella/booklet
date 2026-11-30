@@ -1,3 +1,4 @@
+import 'package:booklet/ui/components/media/preview_size.dart';
 import 'package:booklet/ui/components/media/media_caption.dart';
 import 'package:booklet/ui/components/media/media_url_dialog.dart';
 
@@ -73,17 +74,6 @@ class ImageComponentView extends StatefulWidget {
   State<ImageComponentView> createState() => _ImageComponentViewState();
 }
 
-enum _ImageSize {
-  small('Small', 280),
-  medium('Medium', 480),
-  large('Large', 720);
-
-  const _ImageSize(this.label, this.maxExtent);
-
-  final String label;
-  final double maxExtent;
-}
-
 class _ImageComponentViewState extends State<ImageComponentView> {
   static const _imageExtensions = <String>[
     'jpg',
@@ -96,25 +86,13 @@ class _ImageComponentViewState extends State<ImageComponentView> {
     'heif',
   ];
 
-  _ImageSize _size = _ImageSize.medium;
+  PreviewSize _size = PreviewSize.medium;
   bool _isDragging = false;
 
   @override
   void initState() {
     super.initState();
-    _size = _parseSize(widget.state.imageSize);
-  }
-
-  static _ImageSize _parseSize(String? value) {
-    switch (value) {
-      case 'small':
-        return _ImageSize.small;
-      case 'large':
-        return _ImageSize.large;
-      case 'medium':
-      default:
-        return _ImageSize.medium;
-    }
+    _size = PreviewSize.fromName(widget.state.imageSize);
   }
 
   Future<void> _chooseImage() async {
@@ -142,8 +120,8 @@ class _ImageComponentViewState extends State<ImageComponentView> {
     }
     setState(() {
       widget.state.mediaPath = path;
-      widget.state.imageSize ??= _ImageSize.medium.name;
-      _size = _parseSize(widget.state.imageSize);
+      widget.state.imageSize ??= PreviewSize.medium.name;
+      _size = PreviewSize.fromName(widget.state.imageSize);
     });
     widget.onSelect();
   }
@@ -292,9 +270,9 @@ class _ImageToolbar extends StatelessWidget {
     required this.onExpand,
   });
 
-  final _ImageSize selectedSize;
+  final PreviewSize selectedSize;
   final bool showSizeOptions;
-  final ValueChanged<_ImageSize> onSizeChanged;
+  final ValueChanged<PreviewSize> onSizeChanged;
   final VoidCallback onExpand;
 
   @override
@@ -308,9 +286,9 @@ class _ImageToolbar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (showSizeOptions) ...[
-              for (final size in _ImageSize.values)
-                _SizeButton(
-                  label: size.label,
+              for (final size in PreviewSize.values)
+                PreviewSizeButton(
+                  size: size,
                   selected: selectedSize == size,
                   onPressed: () => onSizeChanged(size),
                 ),
@@ -325,34 +303,6 @@ class _ImageToolbar extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _SizeButton extends StatelessWidget {
-  const _SizeButton({
-    required this.label,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: selected
-            ? Theme.of(context).colorScheme.primaryContainer
-            : Colors.transparent,
-      ),
-      child: Text(label),
     );
   }
 }

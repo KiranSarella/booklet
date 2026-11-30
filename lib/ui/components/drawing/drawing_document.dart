@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:booklet/ui/components/component_state.dart';
+import 'package:booklet/ui/components/media/preview_size.dart';
 
 enum DrawingTool { pen, line, rectangle, ellipse, circle, text, image }
 
@@ -215,6 +216,15 @@ class DrawingElement {
 class DrawingComponentState extends ComponentState {
   List<DrawingElement> _elements = const [];
   Uint8List? _preview;
+  PreviewSize _previewSize = PreviewSize.medium;
+
+  PreviewSize get previewSize => _previewSize;
+  set previewSize(PreviewSize value) {
+    if (_previewSize == value) return;
+    _previewSize = value;
+    notifyListeners();
+  }
+
   Color backgroundColor = Colors.white;
   Size canvasSize = DrawingPainter.canvasSize;
   List<DrawingElement> get elements => _elements;
@@ -233,6 +243,7 @@ class DrawingComponentState extends ComponentState {
   }
 
   Map<String, dynamic> toJson() => {
+    'previewSize': previewSize.name,
     'canvasWidth': canvasSize.width,
     'canvasHeight': canvasSize.height,
     'backgroundColor': backgroundColor.toARGB32(),
@@ -240,6 +251,7 @@ class DrawingComponentState extends ComponentState {
     if (_preview != null) 'preview': base64Encode(_preview!),
   };
   void restore(Map<String, dynamic> json) {
+    _previewSize = PreviewSize.fromName(json['previewSize']);
     backgroundColor = Color(json['backgroundColor'] as int? ?? 0xFFFFFFFF);
     final width = (json['canvasWidth'] as num? ?? 1200).toDouble();
     final height = (json['canvasHeight'] as num? ?? 800).toDouble();

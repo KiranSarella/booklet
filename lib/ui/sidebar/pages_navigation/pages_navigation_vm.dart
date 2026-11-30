@@ -9,6 +9,25 @@ class PagesNavigationVM {
   String? selectedPageId;
   String? selectedAssetFolderId;
 
+  Set<NavigationNode> get selectedPagePath {
+    final page = selectedNode;
+    if (page == null || !page.isPage) {
+      return {};
+    }
+
+    final path = <NavigationNode>{};
+    bool findPath(NavigationNode node) {
+      if (node != page && !node.children.any(findPath)) {
+        return false;
+      }
+      path.add(node);
+      return true;
+    }
+
+    groups.any(findPath);
+    return path;
+  }
+
   void replaceGroups(
     List<NavigationNode> nodes, {
     String? selectedPageId,
@@ -230,6 +249,7 @@ class PagesNavigationVM {
             folderId: const Uuid().v4(),
           );
     copy.isExpanded = source.isExpanded;
+    copy.assetLayout = source.assetLayout;
     copy.assets.addAll(
       source.assets.map(
         (asset) => BookletAsset(

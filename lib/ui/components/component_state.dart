@@ -623,6 +623,16 @@ class AssetsComponentState extends ComponentState {
   );
   final controller = AssetManagerController();
 
+  Map<String, dynamic> toJson() => {
+    'assets': output,
+    'assetLayout': folder.assetLayout.name,
+  };
+
+  void restore(Map<String, dynamic> data) {
+    folder.assetLayout = AssetLayout.fromJson(data['assetLayout']);
+    restoreAssets(data['assets'] as List? ?? const []);
+  }
+
   void restoreAssets(List<dynamic> assets) {
     folder.assets
       ..clear()

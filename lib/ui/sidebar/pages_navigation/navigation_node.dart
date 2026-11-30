@@ -35,6 +35,7 @@ class NavigationNode {
   final String? folderId;
   final List<NavigationNode> children = [];
   final List<BookletAsset> assets = [];
+  AssetLayout assetLayout = AssetLayout.list;
   bool isExpanded = true;
 
   bool get isGroup => type == NavigationNodeType.group;
@@ -48,6 +49,7 @@ class NavigationNode {
     if (pageId != null) 'pageId': pageId,
     if (folderId != null) 'folderId': folderId,
     'isExpanded': isExpanded,
+    if (isAssetsFolder) 'assetLayout': assetLayout.name,
     if (isAssetsFolder && embedAssets)
       'assets': assets.map((asset) => asset.toJson()).toList(),
     'children': isAssetsFolder
@@ -72,6 +74,9 @@ class NavigationNode {
       _ => NavigationNode.group(title: title),
     };
     node.isExpanded = json['isExpanded'] as bool? ?? true;
+    if (node.isAssetsFolder) {
+      node.assetLayout = AssetLayout.fromJson(json['assetLayout']);
+    }
     final assets = json['assets'];
     if (node.isAssetsFolder && assets is List) {
       node.assets.addAll(

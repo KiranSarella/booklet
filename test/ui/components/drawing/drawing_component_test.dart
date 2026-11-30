@@ -15,6 +15,7 @@ import 'package:booklet/ui/components/drawing/drawing_document.dart';
 import 'package:booklet/ui/components/drawing/drawing_editor.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/drawing_component.dart';
 import 'package:booklet/ui/components/inbuilt_components/inbuilt_components.dart';
+import 'package:booklet/ui/components/media/preview_size.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,6 +52,7 @@ void main() {
       final png = image.decodePng(bytes)!;
       expect(png.getPixel(1190, 790).g.toInt(), 150);
       component.state.save(elements, bytes, backgroundColor: Colors.teal);
+      component.state.previewSize = PreviewSize.small;
       final json = jsonDecode(
         jsonEncode(
           ComponentSnapshot.capture(ComponentBox(component: component))
@@ -104,9 +106,11 @@ void main() {
     },
   );
 
-  testWidgets('page preview only exposes edit when selected and writable', (
+  testWidgets('page preview resizes when selected and writable', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final component = DrawingComponent(id: 'drawing');
     final document = DocumentSettingsController();
     final theme = PageSettingsController(document);
@@ -130,6 +134,17 @@ void main() {
     await tester.tap(find.text('Drawing — select to edit'));
     await tester.pump();
     expect(find.text('Edit drawing'), findsOneWidget);
+    expect(find.text('Small'), findsNothing);
+    component.state.save([], image.encodePng(image.Image(width: 3, height: 2)));
+    await tester.pumpAndSettle();
+    final preview = find.byType(Image);
+    expect(tester.getSize(preview), const Size(480, 320));
+    await tester.tap(find.text('Small'));
+    await tester.pump();
+    expect(tester.getSize(preview).width, 280);
+    await tester.tap(find.text('Large'));
+    await tester.pump();
+    expect(tester.getSize(preview), const Size(720, 480));
     await tester.tap(find.text('Edit drawing'));
     await tester.pumpAndSettle();
     expect(find.byType(DrawingEditor), findsOneWidget);
@@ -156,6 +171,8 @@ void main() {
       ),
     );
     expect(find.text('Edit drawing'), findsNothing);
+    expect(find.text('Small'), findsNothing);
+    expect(tester.getSize(preview), const Size(720, 480));
     await tester.pumpWidget(const SizedBox());
     theme.dispose();
     document.dispose();

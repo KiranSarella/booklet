@@ -66,7 +66,7 @@ class ComponentSnapshot {
     if (state is AssetsComponentState) {
       return ComponentSnapshot._(
         typeKey: component.def.key,
-        extra: {'assets': state.output},
+        extra: state.toJson(),
       );
     }
     if (state is GanttChartState) {
@@ -202,7 +202,7 @@ class ComponentSnapshot {
     if (state is ComposedState) {
       state.restore(extra);
     } else if (state is AssetsComponentState) {
-      state.restoreAssets(extra['assets'] as List? ?? const []);
+      state.restore(extra);
     } else if (state is QuoteComponentState) {
       final authorDelta = extra['authorDelta'] as List<dynamic>?;
       if (authorDelta != null) {

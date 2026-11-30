@@ -43,14 +43,14 @@ class NavigationAddMenu extends StatelessWidget {
       icon: const Icon(Icons.add, size: 20),
       onSelected: _runAction,
       itemBuilder: (context) => [
-        PopupMenuItem(
-          value: NavigationAddAction.createGroup,
-          child: ListTile(
-            leading: Icon(Icons.view_list_outlined),
-            title: Text('Create group'),
-            contentPadding: EdgeInsets.zero,
-          ),
-        ),
+        // PopupMenuItem(
+        //   value: NavigationAddAction.createGroup,
+        //   child: ListTile(
+        //     leading: Icon(Icons.view_list_outlined),
+        //     title: Text('Create group'),
+        //     contentPadding: EdgeInsets.zero,
+        //   ),
+        // ),
         PopupMenuItem(
           value: NavigationAddAction.addBelow,
           child: ListTile(

@@ -764,9 +764,7 @@ class BookletFile {
           }
         }
         if (componentState is AssetsComponentState) {
-          componentState.restoreAssets(
-            componentJson['assets'] as List? ?? const [],
-          );
+          componentState.restore(componentJson);
           _resolveComponentAssets(packagePath, componentState);
         }
         if (componentState is GanttChartState) {
@@ -1004,7 +1002,7 @@ class BookletFile {
         componentJson.add({
           'id': componentBox.component.id,
           'type': 'assets',
-          'assets': state.output,
+          ...state.toJson(),
         });
         _resolveComponentAssets(packagePath, state);
         continue;

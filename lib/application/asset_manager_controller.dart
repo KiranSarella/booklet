@@ -20,7 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 
-enum AssetLayout { list, icons }
+export 'package:booklet/business/booklet_asset.dart' show AssetLayout;
 
 class AssetManagerController extends ChangeNotifier {
   static const _macOsThumbnailChannel = MethodChannel(
@@ -34,13 +34,14 @@ class AssetManagerController extends ChangeNotifier {
   bool _isGeneratingThumbnails = false;
   bool _isDisposed = false;
 
-  AssetLayout _layout = AssetLayout.list;
-  AssetLayout get layout => _layout;
+  AssetLayout get layout => _folder?.assetLayout ?? AssetLayout.list;
 
   void setLayout(AssetLayout value) {
-    if (_layout == value) return;
-    _layout = value;
+    final folder = _folder;
+    if (folder == null || folder.assetLayout == value) return;
+    folder.assetLayout = value;
     notifyListeners();
+    onDocumentChanged?.call();
   }
 
   NavigationNode? get folder => _folder;
@@ -67,6 +68,12 @@ class AssetManagerController extends ChangeNotifier {
   void selectAsset(BookletAsset asset) {
     if (!assets.any((candidate) => candidate.id == asset.id)) return;
     _selectedAssetId = asset.id;
+    notifyListeners();
+  }
+
+  void clearAssetSelection() {
+    if (_selectedAssetId == null) return;
+    _selectedAssetId = null;
     notifyListeners();
   }
 

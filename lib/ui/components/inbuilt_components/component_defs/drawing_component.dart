@@ -1,3 +1,4 @@
+import 'package:booklet/ui/components/media/preview_size.dart';
 import 'package:booklet/ui/components/component_fullscreen_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:booklet/application/page_settings_controller.dart';
@@ -40,6 +41,7 @@ class DrawingComponent implements Component {
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               if (isSelected)
                 Align(
@@ -47,6 +49,14 @@ class DrawingComponent implements Component {
                   child: Wrap(
                     spacing: 8,
                     children: [
+                      if (state.preview != null &&
+                          !theme.documentSettingsController.isReadOnly)
+                        for (final size in PreviewSize.values)
+                          PreviewSizeButton(
+                            size: size,
+                            selected: state.previewSize == size,
+                            onPressed: () => state.previewSize = size,
+                          ),
                       TextButton.icon(
                         icon: const Icon(Icons.open_in_full),
                         label: const Text('Preview drawing'),
@@ -72,27 +82,36 @@ class DrawingComponent implements Component {
                     ],
                   ),
                 ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: AspectRatio(
-                  aspectRatio: state.canvasSize.aspectRatio,
-                  child: state.preview == null
-                      ? Container(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerLow,
-                          child: const Center(
-                            child: Text('Drawing — select to edit'),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: state.preview == null
+                        ? PreviewSize.large.maxExtent
+                        : state.previewSize.maxExtent,
+                    maxHeight: state.preview == null
+                        ? double.infinity
+                        : state.previewSize.maxExtent,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: state.canvasSize.aspectRatio,
+                    child: state.preview == null
+                        ? Container(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerLow,
+                            child: const Center(
+                              child: Text('Drawing — select to edit'),
+                            ),
+                          )
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              state.preview!,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                            ),
                           ),
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.memory(
-                            state.preview!,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                          ),
-                        ),
+                  ),
                 ),
               ),
             ],

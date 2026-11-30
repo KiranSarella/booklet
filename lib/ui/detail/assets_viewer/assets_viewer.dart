@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'asset_embed_dialog.dart';
@@ -15,6 +16,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum _AssetAction { rename, delete, preview }
 
@@ -25,6 +27,7 @@ class AssetsViewer extends StatefulWidget {
     required this.isReadOnly,
     this.onExpand,
     this.shrinkWrap = false,
+    this.showToolbar = true,
     this.focusNode,
     this.onFocusChange,
   });
@@ -35,6 +38,7 @@ class AssetsViewer extends StatefulWidget {
 
   /// Sizes the viewer to its assets and delegates scrolling to its parent.
   final bool shrinkWrap;
+  final bool showToolbar;
   final FocusNode? focusNode;
   final ValueChanged<bool>? onFocusChange;
 
@@ -43,10 +47,31 @@ class AssetsViewer extends StatefulWidget {
 }
 
 class _AssetsViewerState extends State<AssetsViewer> {
+  static const _thumbnailSizePreferenceKey = 'assets.thumbnailSizePercent';
+  static const _thumbnailSizeOptions = [25, 50, 75, 100, 125, 150, 175];
+  static final _thumbnailSizePercent = ValueNotifier<int?>(null);
+  static final _loadThumbnailSize = _restoreThumbnailSize();
+
   bool _isDragging = false;
 
   final FocusNode _focusNode = FocusNode(debugLabel: 'assets-viewer');
+  final FocusNode _sizeDropdownFocusNode = FocusNode();
   FocusNode get _effectiveFocusNode => widget.focusNode ?? _focusNode;
+
+  static Future<void> _restoreThumbnailSize() async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = preferences.get(_thumbnailSizePreferenceKey);
+    if (saved is int && _thumbnailSizeOptions.contains(saved)) {
+      _thumbnailSizePercent.value ??= saved;
+    }
+  }
+
+  static Future<void> _setThumbnailSize(int? value) async {
+    if (value == null) return;
+    _thumbnailSizePercent.value = value;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt(_thumbnailSizePreferenceKey, value);
+  }
 
   void _selectAsset(BookletAsset asset) {
     widget.controller.selectAsset(asset);
@@ -56,12 +81,14 @@ class _AssetsViewerState extends State<AssetsViewer> {
   @override
   void dispose() {
     _focusNode.dispose();
+    _sizeDropdownFocusNode.dispose();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadThumbnailSize);
     widget.controller.generateMissingThumbnails();
   }
 
@@ -224,14 +251,25 @@ class _AssetsViewerState extends State<AssetsViewer> {
     }
   }
 
-  Widget _layoutContent(Widget child) =>
-      widget.shrinkWrap ? child : Expanded(child: child);
+  Widget _layoutContent(Widget child, {required bool scrollWithParent}) {
+    if (scrollWithParent) return child;
+    return widget.shrinkWrap ? Flexible(child: child) : Expanded(child: child);
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _buildViewer(
+      scrollWithParent: widget.shrinkWrap && !constraints.hasBoundedHeight,
+    ),
+  );
+
+  Widget _buildViewer({required bool scrollWithParent}) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge([widget.controller, _thumbnailSizePercent]),
       builder: (context, _) {
+        final sizePercent = _thumbnailSizePercent.value ?? 100;
+        final listThumbnailSize = 112 * sizePercent / 100;
+        final gridThumbnailSize = 192 * sizePercent / 100;
         final selectedAsset = widget.controller.selectedAsset;
         final assets = widget.controller.assets.toList()
           ..sort((left, right) {
@@ -248,6 +286,7 @@ class _AssetsViewerState extends State<AssetsViewer> {
           onFocusChange: widget.onFocusChange,
           onKeyEvent: (_, event) {
             if ((event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+                _sizeDropdownFocusNode.hasFocus ||
                 selectedAsset == null ||
                 (event.logicalKey != LogicalKeyboardKey.arrowUp &&
                     event.logicalKey != LogicalKeyboardKey.arrowDown)) {
@@ -292,120 +331,145 @@ class _AssetsViewerState extends State<AssetsViewer> {
                       : MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 16, 20, 12),
-                      child: _AssetsToolbar(
-                        wrap: widget.onExpand != null,
-                        trailing: widget.onExpand == null
-                            ? null
-                            : IconButton(
-                                tooltip: 'Expand assets',
-                                onPressed: widget.onExpand,
-                                icon: const Icon(Icons.open_in_full),
+                    if (widget.showToolbar)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 20, 12),
+                        child: _AssetsToolbar(
+                          trailing: widget.onExpand == null
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Expand assets',
+                                  onPressed: widget.onExpand,
+                                  icon: const Icon(Icons.open_in_full),
+                                ),
+                          children: [
+                            // Icon(Icons.folder_open_outlined, color: colors.primary),
+                            // const SizedBox(width: 10),
+                            // Flexible(
+                            //   child: Text(
+                            //     folder?.title ?? 'Assets',
+                            //     overflow: TextOverflow.ellipsis,
+                            //     style: Theme.of(context).textTheme.titleMedium,
+                            //   ),
+                            // ),
+                            SegmentedButton<AssetLayout>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: AssetLayout.list,
+                                  icon: Icon(Icons.view_list_outlined),
+                                  label: Text('List'),
+                                ),
+                                ButtonSegment(
+                                  value: AssetLayout.icons,
+                                  icon: Icon(Icons.grid_view_outlined),
+                                  label: Text('Icons'),
+                                ),
+                              ],
+                              selected: {widget.controller.layout},
+                              onSelectionChanged: (selection) =>
+                                  widget.controller.setLayout(selection.first),
+                            ),
+
+                            SizedBox(
+                              width: 110,
+                              child: Tooltip(
+                                message: 'Thumbnail size',
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<int>(
+                                    focusNode: _sizeDropdownFocusNode,
+                                    isExpanded: true,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    value: sizePercent,
+                                    items: [
+                                      for (final percent
+                                          in _thumbnailSizeOptions)
+                                        DropdownMenuItem(
+                                          value: percent,
+                                          child: Text('$percent%'),
+                                        ),
+                                    ],
+                                    onChanged: _setThumbnailSize,
+                                  ),
+                                ),
                               ),
-                        children: [
-                          // Icon(Icons.folder_open_outlined, color: colors.primary),
-                          // const SizedBox(width: 10),
-                          // Flexible(
-                          //   child: Text(
-                          //     folder?.title ?? 'Assets',
-                          //     overflow: TextOverflow.ellipsis,
-                          //     style: Theme.of(context).textTheme.titleMedium,
-                          //   ),
-                          // ),
-                          SegmentedButton<AssetLayout>(
-                            segments: const [
-                              ButtonSegment(
-                                value: AssetLayout.list,
-                                icon: Icon(Icons.view_list_outlined),
-                                label: Text('List'),
+                            ),
+                            const SizedBox(width: 12),
+                            if (!widget.isReadOnly) ...[
+                              FilledButton.icon(
+                                onPressed: widget.controller.isAddingAssets
+                                    ? null
+                                    : () => _addAssets(),
+                                icon: widget.controller.isAddingAssets
+                                    ? const SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.add),
+                                label: const Text('Add asset'),
                               ),
-                              ButtonSegment(
-                                value: AssetLayout.icons,
-                                icon: Icon(Icons.grid_view_outlined),
-                                label: Text('Icons'),
+                              PopupMenuButton<BookletAssetKind>(
+                                tooltip: 'Add URL',
+                                enabled: !widget.controller.isAddingAssets,
+                                icon: const Icon(Icons.add_link),
+                                onSelected: _addUrl,
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: BookletAssetKind.image,
+                                    child: Text('Image URL'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: BookletAssetKind.video,
+                                    child: Text('Video URL'),
+                                  ),
+                                ],
+                              ),
+                              IconButton(
+                                tooltip: 'Add embed',
+                                onPressed: widget.controller.isAddingAssets
+                                    ? null
+                                    : _addEmbed,
+                                icon: const Icon(Icons.code),
+                              ),
+                              PopupMenuButton<_AssetAction>(
+                                enabled: selectedAsset != null,
+                                tooltip: 'More asset options',
+                                onSelected: _runAssetAction,
+                                itemBuilder: (context) => const [
+                                  PopupMenuItem(
+                                    value: _AssetAction.rename,
+                                    child: ListTile(
+                                      leading: Icon(Icons.edit_outlined),
+                                      title: Text('Rename'),
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: _AssetAction.delete,
+                                    child: ListTile(
+                                      leading: Icon(Icons.delete_outline),
+                                      title: Text('Delete'),
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: _AssetAction.preview,
+                                    child: ListTile(
+                                      leading: Icon(Icons.open_in_full),
+                                      title: Text('Preview'),
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
-                            selected: {widget.controller.layout},
-                            onSelectionChanged: (selection) =>
-                                widget.controller.setLayout(selection.first),
-                          ),
-
-                          const SizedBox(width: 12),
-                          if (!widget.isReadOnly) ...[
-                            FilledButton.icon(
-                              onPressed: widget.controller.isAddingAssets
-                                  ? null
-                                  : () => _addAssets(),
-                              icon: widget.controller.isAddingAssets
-                                  ? const SizedBox.square(
-                                      dimension: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.add),
-                              label: const Text('Add asset'),
-                            ),
-                            PopupMenuButton<BookletAssetKind>(
-                              tooltip: 'Add URL',
-                              enabled: !widget.controller.isAddingAssets,
-                              icon: const Icon(Icons.add_link),
-                              onSelected: _addUrl,
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: BookletAssetKind.image,
-                                  child: Text('Image URL'),
-                                ),
-                                PopupMenuItem(
-                                  value: BookletAssetKind.video,
-                                  child: Text('Video URL'),
-                                ),
-                              ],
-                            ),
-                            IconButton(
-                              tooltip: 'Add embed',
-                              onPressed: widget.controller.isAddingAssets
-                                  ? null
-                                  : _addEmbed,
-                              icon: const Icon(Icons.code),
-                            ),
-                            PopupMenuButton<_AssetAction>(
-                              enabled: selectedAsset != null,
-                              tooltip: 'More asset options',
-                              onSelected: _runAssetAction,
-                              itemBuilder: (context) => const [
-                                PopupMenuItem(
-                                  value: _AssetAction.rename,
-                                  child: ListTile(
-                                    leading: Icon(Icons.edit_outlined),
-                                    title: Text('Rename'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: _AssetAction.delete,
-                                  child: ListTile(
-                                    leading: Icon(Icons.delete_outline),
-                                    title: Text('Delete'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: _AssetAction.preview,
-                                  child: ListTile(
-                                    leading: Icon(Icons.open_in_full),
-                                    title: Text('Preview'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    const Divider(height: 1),
+                    if (widget.showToolbar) const Divider(height: 1),
                     _layoutContent(
                       assets.isEmpty
                           ? SizedBox(
@@ -423,7 +487,7 @@ class _AssetsViewerState extends State<AssetsViewer> {
                           ? ListView.separated(
                               shrinkWrap: widget.shrinkWrap,
                               primary: widget.shrinkWrap ? false : null,
-                              physics: widget.shrinkWrap
+                              physics: scrollWithParent
                                   ? const NeverScrollableScrollPhysics()
                                   : null,
                               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -432,6 +496,7 @@ class _AssetsViewerState extends State<AssetsViewer> {
                                   const Divider(height: 1),
                               itemBuilder: (context, index) => _AssetListTile(
                                 asset: assets[index],
+                                thumbnailSize: listThumbnailSize,
                                 thumbnailPath: widget.controller
                                     .resolveThumbnailPath(assets[index]),
                                 isSelected:
@@ -443,20 +508,21 @@ class _AssetsViewerState extends State<AssetsViewer> {
                           : GridView.builder(
                               shrinkWrap: widget.shrinkWrap,
                               primary: widget.shrinkWrap ? false : null,
-                              physics: widget.shrinkWrap
+                              physics: scrollWithParent
                                   ? const NeverScrollableScrollPhysics()
                                   : null,
                               padding: const EdgeInsets.all(20),
                               gridDelegate:
-                                  const SliverGridDelegateWithMaxCrossAxisExtent(
-                                    maxCrossAxisExtent: 156,
-                                    mainAxisExtent: 132,
+                                  SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: gridThumbnailSize + 84,
+                                    mainAxisExtent: gridThumbnailSize + 68,
                                     crossAxisSpacing: 10,
                                     mainAxisSpacing: 10,
                                   ),
                               itemCount: assets.length,
                               itemBuilder: (context, index) => _AssetIconTile(
                                 asset: assets[index],
+                                thumbnailSize: gridThumbnailSize,
                                 thumbnailPath: widget.controller
                                     .resolveThumbnailPath(assets[index]),
                                 isSelected:
@@ -465,6 +531,7 @@ class _AssetsViewerState extends State<AssetsViewer> {
                                 onDoubleTap: () => _openAsset(assets[index]),
                               ),
                             ),
+                      scrollWithParent: scrollWithParent,
                     ),
                   ],
                 ),
@@ -550,6 +617,7 @@ class _RenameAssetDialogState extends State<_RenameAssetDialog> {
 class _AssetListTile extends StatelessWidget {
   const _AssetListTile({
     required this.asset,
+    required this.thumbnailSize,
     required this.thumbnailPath,
     required this.isSelected,
     required this.onTap,
@@ -557,6 +625,7 @@ class _AssetListTile extends StatelessWidget {
   });
 
   final BookletAsset asset;
+  final double thumbnailSize;
   final String? thumbnailPath;
   final bool isSelected;
   final VoidCallback onTap;
@@ -571,14 +640,14 @@ class _AssetListTile extends StatelessWidget {
         onTap: onTap,
         onDoubleTap: onDoubleTap,
         child: SizedBox(
-          height: 60,
+          height: thumbnailSize + 20,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
                 _AssetIcon(
                   asset: asset,
-                  size: 40,
+                  size: thumbnailSize,
                   thumbnailPath: thumbnailPath,
                   onPlay: onDoubleTap,
                 ),
@@ -618,6 +687,7 @@ class _AssetListTile extends StatelessWidget {
 class _AssetIconTile extends StatelessWidget {
   const _AssetIconTile({
     required this.asset,
+    required this.thumbnailSize,
     required this.thumbnailPath,
     required this.isSelected,
     required this.onTap,
@@ -625,6 +695,7 @@ class _AssetIconTile extends StatelessWidget {
   });
 
   final BookletAsset asset;
+  final double thumbnailSize;
   final String? thumbnailPath;
   final bool isSelected;
   final VoidCallback onTap;
@@ -649,11 +720,14 @@ class _AssetIconTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _AssetIcon(
-              asset: asset,
-              size: 64,
-              thumbnailPath: thumbnailPath,
-              onPlay: onDoubleTap,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _AssetIcon(
+                asset: asset,
+                size: thumbnailSize,
+                thumbnailPath: thumbnailPath,
+                onPlay: onDoubleTap,
+              ),
             ),
             const SizedBox(height: 10),
             Text(
@@ -739,26 +813,18 @@ class _AssetIcon extends StatelessWidget {
 }
 
 class _AssetsToolbar extends StatelessWidget {
-  const _AssetsToolbar({
-    required this.wrap,
-    required this.children,
-    this.trailing,
-  });
+  const _AssetsToolbar({required this.children, this.trailing});
 
-  final bool wrap;
   final List<Widget> children;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    if (!wrap) return Row(children: children);
     final controls = Wrap(
       spacing: 4,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: children
-          .map((child) => child is Flexible ? child.child : child)
-          .toList(),
+      children: children,
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

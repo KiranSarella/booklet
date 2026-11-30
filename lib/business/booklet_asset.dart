@@ -2,6 +2,14 @@ import 'package:booklet/ui/components/media/online_video.dart';
 
 enum BookletAssetKind { image, video, pdf, document, file }
 
+enum AssetLayout {
+  list,
+  icons;
+
+  static AssetLayout fromJson(Object? value) =>
+      value == icons.name ? icons : list;
+}
+
 class BookletAsset {
   const BookletAsset({
     required this.id,

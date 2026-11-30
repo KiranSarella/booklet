@@ -12,6 +12,7 @@ import 'package:booklet/ui/components/component_box.dart';
 import 'package:booklet/ui/components/component_snapshot.dart';
 import 'package:booklet/ui/components/component_state.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/assets_component.dart';
+import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -91,6 +92,7 @@ void main() {
     addTearDown(settings.dispose);
     addTearDown(theme.dispose);
     final component = AssetsComponent(id: 'assets');
+    component.state.controller.setLayout(AssetLayout.icons);
     component.state.folder.assets.add(
       BookletAsset(id: 'file', name: 'source.txt', path: source.path),
     );
@@ -107,6 +109,7 @@ void main() {
     addTearDown(loaded.dispose);
     final state =
         loaded.components.single.component.state as AssetsComponentState;
+    expect(state.controller.layout, AssetLayout.icons);
     expect(
       await File(state.folder.assets.single.path).readAsString(),
       'attachment',
@@ -118,19 +121,61 @@ void main() {
     addTearDown(reopened.dispose);
     final reopenedState =
         reopened.components.single.component.state as AssetsComponentState;
+    expect(reopenedState.controller.layout, AssetLayout.icons);
     expect(
       await File(reopenedState.folder.assets.single.path).readAsString(),
       'attachment',
     );
   });
 
+  test(
+    'asset folders remember their layouts independently after reopening',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('asset_layouts');
+      addTearDown(() => directory.delete(recursive: true));
+      final first = NavigationNode.assetsFolder(
+        title: 'First',
+        folderId: 'first',
+      );
+      final second = NavigationNode.assetsFolder(
+        title: 'Second',
+        folderId: 'second',
+      );
+      final controller = AssetManagerController();
+      addTearDown(controller.dispose);
+
+      controller.selectFolder(first, directory.path);
+      controller.setLayout(AssetLayout.icons);
+      controller.selectFolder(second, directory.path);
+      expect(controller.layout, AssetLayout.list);
+      controller.selectFolder(first, directory.path);
+      expect(controller.layout, AssetLayout.icons);
+
+      await BookletFile.saveManifest(
+        packagePath: directory.path,
+        groups: [first, second],
+        selectedPageId: null,
+      );
+      final reopened = await BookletFile.loadManifestAtPath(directory.path);
+      controller.selectFolder(reopened.groups.last, directory.path);
+      expect(controller.layout, AssetLayout.list);
+      controller.selectFolder(reopened.groups.first, directory.path);
+      expect(controller.layout, AssetLayout.icons);
+    },
+  );
+
   testWidgets('assets fill page width and expand into a dismissible dialog', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    const zoomKey = 'assets.thumbnailSizePercent';
+    SharedPreferences.setMockInitialValues({zoomKey: 125});
+    final preferences = await SharedPreferences.getInstance();
     final settings = DocumentSettingsController();
     final theme = PageSettingsController(settings);
     final component = AssetsComponent(id: 'assets');
+    final box = ComponentBox(component: component);
+    final selected = ValueNotifier(false);
+    addTearDown(selected.dispose);
     addTearDown(component.dispose);
     addTearDown(theme.dispose);
     addTearDown(settings.dispose);
@@ -139,12 +184,15 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 400,
-            child: component.buildUI(
-              theme: theme,
-              componentState: component.state,
-              isSelected: true,
-              onSelect: () {},
-              onCreateBelow: () {},
+            child: ValueListenableBuilder(
+              valueListenable: selected,
+              builder: (context, isSelected, _) => component.buildUI(
+                theme: theme,
+                componentState: component.state,
+                isSelected: isSelected,
+                onSelect: () {},
+                onCreateBelow: () {},
+              ),
             ),
           ),
         ),
@@ -152,43 +200,95 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('No assets in this folder'), findsOneWidget);
+    final modeToggle = find.byType(SegmentedButton<AssetLayout>);
+    expect(modeToggle, findsNothing);
+    component.state.focusNode.requestFocus();
+    await tester.pumpAndSettle();
+    expect(modeToggle, findsOneWidget);
+    component.state.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(modeToggle, findsNothing);
+    box.isSelected = true;
+    selected.value = true;
+    await tester.pumpAndSettle();
+    expect(modeToggle, findsOneWidget);
+    component.state.folder.assets.add(
+      const BookletAsset(id: 'file', name: 'file.txt', path: '/tmp/file.txt'),
+    );
     await tester.tap(find.text('Icons'));
     await tester.pumpAndSettle();
     expect(component.state.controller.layout, AssetLayout.icons);
     await tester.tap(find.byTooltip('Expand assets'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
-    final modeToggle = find.byType(SegmentedButton<AssetLayout>);
-    expect(tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected, {
-      AssetLayout.icons,
-    });
+    expect(
+      tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected,
+      {AssetLayout.icons},
+    );
+    final sizeMenus = find.byType(DropdownButton<int>, skipOffstage: false);
+    expect(sizeMenus, findsNWidgets(2));
+    expect(tester.widget<DropdownButton<int>>(sizeMenus.first).value, 125);
+    expect(tester.widget<DropdownButton<int>>(sizeMenus.last).value, 125);
+    await tester.tap(sizeMenus.last);
+    await tester.pumpAndSettle();
+    expect(find.text('200%'), findsNothing);
+    expect(find.text('225%'), findsNothing);
+    expect(find.text('250%'), findsNothing);
+    await tester.tap(find.text('175%').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<int>>(sizeMenus.first).value, 175);
+    expect(tester.widget<DropdownButton<int>>(sizeMenus.last).value, 175);
+    await preferences.reload();
+    expect(preferences.getInt(zoomKey), 175);
+    final assetIcons = find.byIcon(Icons.description_outlined);
+    expect(tester.widget<Icon>(assetIcons.last).size, 336);
     await tester.tap(find.text('List').last);
     await tester.pumpAndSettle();
     expect(component.state.controller.layout, AssetLayout.list);
+    expect(tester.widget<Icon>(assetIcons.last).size, 196);
+    tester.widget<DropdownButton<int>>(sizeMenus.last).onChanged!(100);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close preview'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
-    expect(tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected, {
-      AssetLayout.list,
-    });
+    expect(
+      tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected,
+      {AssetLayout.list},
+    );
     await tester.tap(find.byTooltip('Expand assets'));
     await tester.pumpAndSettle();
-    expect(tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected, {
-      AssetLayout.list,
-    });
+    expect(
+      tester.widget<SegmentedButton<AssetLayout>>(modeToggle.last).selected,
+      {AssetLayout.list},
+    );
     await tester.tap(find.byTooltip('Close preview'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('file.txt'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(component.state.controller.selectedAsset?.id, 'file');
+    box.isSelected = false;
+    box.clearFocus();
+    selected.value = false;
+    await tester.pumpAndSettle();
+    expect(component.state.controller.selectedAsset, isNull);
+    expect(find.text('file.txt'), findsOneWidget);
+    expect(modeToggle, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   test('asset snapshots have independent collections and storage folders', () {
     final original = AssetsComponent(id: 'original');
+    original.state.controller.setLayout(AssetLayout.icons);
     original.state.folder.assets.add(
       const BookletAsset(id: 'file', name: 'file.txt', path: '/tmp/file.txt'),
     );
     final copied = ComponentSnapshot.capture(ComponentBox(component: original))
         .instantiate();
     final state = copied.component.state as AssetsComponentState;
+    expect(state.controller.layout, AssetLayout.icons);
+    state.controller.setLayout(AssetLayout.list);
+    expect(original.state.controller.layout, AssetLayout.icons);
     expect(state.output, original.state.output);
     expect(state.folder.folderId, isNot(original.state.folder.folderId));
     state.folder.assets.clear();

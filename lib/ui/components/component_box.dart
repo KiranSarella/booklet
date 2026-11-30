@@ -195,6 +195,7 @@ class ComponentBox {
       state.focusNode.unfocus();
     } else if (state is AssetsComponentState) {
       state.focusNode.unfocus();
+      if (!isSelected) state.controller.clearAssetSelection();
     }
   }
 

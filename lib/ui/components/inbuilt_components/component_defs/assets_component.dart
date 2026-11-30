@@ -31,8 +31,9 @@ class AssetsComponent implements Component {
     required bool isSelected,
     required VoidCallback onSelect,
     required VoidCallback onCreateBelow,
-  }) => Builder(
-    builder: (context) {
+  }) => ListenableBuilder(
+    listenable: state.focusNode,
+    builder: (context, _) {
       final isReadOnly = theme.documentSettingsController.isReadOnly;
       return Listener(
         onPointerDown: (_) => onSelect(),
@@ -52,6 +53,7 @@ class AssetsComponent implements Component {
             ),
             child: AssetsViewer(
               shrinkWrap: true,
+              showToolbar: isSelected || state.focusNode.hasFocus,
               controller: state.controller,
               focusNode: state.focusNode,
               onFocusChange: (focused) {

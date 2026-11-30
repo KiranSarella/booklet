@@ -39,7 +39,9 @@ void main() {
                 onCreateGroup: () {},
                 onAddPageBelow: () {},
                 onAddChildPage: () {},
-                onAddAssetsFolder: () {},
+                isReadOnly: false,
+                onAddAssetsFolderInside: () {},
+                onAddAssetsFolderBelow: () {},
                 onRenameNode: (_) {},
                 onDeleteNode: () {},
                 onDuplicateNode: () {},
@@ -69,6 +71,29 @@ void main() {
       expect(targetGroup.children, [targetPage, sourcePage]);
       expect(navigation.groups.every((node) => node.isGroup), isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    test('tracks the selected page path through collapsed ancestors', () {
+      final navigation = PagesNavigationVM();
+      final group = navigation.addGroup();
+      final parent = NavigationNode.page(title: 'Parent', pageId: 'parent')
+        ..isExpanded = false;
+      final child = NavigationNode.page(title: 'Child', pageId: 'child');
+      final sibling = NavigationNode.page(title: 'Sibling', pageId: 'sibling');
+      group.children.addAll([parent, sibling]);
+      parent.children.add(child);
+
+      navigation.selectPage('child');
+      expect(
+        navigation.selectedPagePath,
+        unorderedEquals([group, parent, child]),
+      );
+
+      navigation.selectPage('sibling');
+      expect(navigation.selectedPagePath, unorderedEquals([group, sibling]));
+
+      navigation.selectNode(group);
+      expect(navigation.selectedPagePath, isEmpty);
+    });
 
     test('renames a selected group', () {
       final navigation = PagesNavigationVM();

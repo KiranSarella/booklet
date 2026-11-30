@@ -15,7 +15,7 @@ enum PageFontRole { body, headings }
 class PageSettingsController extends ChangeNotifier {
   PageSettingsController(
     this.documentSettingsController, {
-    this.baseFontSize = 14,
+    this.baseFontSize = 16,
     this.isAndroidTablet = false,
   }) : _pageWidth = isAndroidTablet ? PageWidth.wide : PageWidth.normal,
        originalBaseFontSize = baseFontSize,

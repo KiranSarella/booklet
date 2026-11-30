@@ -723,7 +723,7 @@ May this day of your birth be auspicious!
                   left: 12,
                   child: PopupMenuButton<_ComponentMenuAction>(
                     tooltip: 'Component actions',
-                    icon: const Icon(Icons.menu),
+                    icon: const Icon(Icons.more_horiz),
                     position: PopupMenuPosition.under,
                     onSelected: (action) async {
                       switch (action) {
