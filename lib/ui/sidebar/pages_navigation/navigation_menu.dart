@@ -94,6 +94,7 @@ class NavigationMoreMenu extends StatelessWidget {
   const NavigationMoreMenu({
     super.key,
     required this.hasSelection,
+    this.hasRange = false,
     required this.canPaste,
     required this.onDuplicate,
     required this.onCopy,
@@ -104,6 +105,7 @@ class NavigationMoreMenu extends StatelessWidget {
   });
 
   final bool hasSelection;
+  final bool hasRange;
   final bool canPaste;
   final VoidCallback onDuplicate;
   final VoidCallback onCopy;
@@ -137,7 +139,7 @@ class NavigationMoreMenu extends StatelessWidget {
       itemBuilder: (context) => [
         PopupMenuItem(
           value: NavigationMoreAction.duplicate,
-          enabled: hasSelection && canPaste,
+          enabled: hasSelection && canPaste && !hasRange,
           child: const ListTile(
             leading: Icon(Icons.content_copy_outlined),
             title: Text('Duplicate'),
@@ -155,7 +157,7 @@ class NavigationMoreMenu extends StatelessWidget {
         ),
         PopupMenuItem(
           value: NavigationMoreAction.paste,
-          enabled: canPaste,
+          enabled: canPaste && !hasRange,
           child: const ListTile(
             leading: Icon(Icons.content_paste_outlined),
             title: Text('Paste'),
@@ -164,7 +166,7 @@ class NavigationMoreMenu extends StatelessWidget {
         ),
         PopupMenuItem(
           value: NavigationMoreAction.rename,
-          enabled: hasSelection,
+          enabled: hasSelection && !hasRange,
           child: const ListTile(
             leading: Icon(Icons.edit_outlined),
             title: Text('Rename'),

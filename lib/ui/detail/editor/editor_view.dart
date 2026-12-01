@@ -18,7 +18,7 @@ import 'package:booklet/ui/detail/editor/table_of_contents_button.dart';
 import 'package:booklet/ui/detail/editor/options_dock/opitons_dock.dart';
 import 'package:booklet/ui/detail/editor/page_view/page_view.dart';
 
-enum _ComponentMenuAction { copy, copyAsPlainText, paste }
+enum _ComponentMenuAction { selectAll, copy, copyAsPlainText, paste }
 
 class EditorView extends StatefulWidget {
   const EditorView({super.key, required this.controller});
@@ -727,6 +727,9 @@ May this day of your birth be auspicious!
                     position: PopupMenuPosition.under,
                     onSelected: (action) async {
                       switch (action) {
+                        case _ComponentMenuAction.selectAll:
+                          setState(_viewModel.selectAllComponents);
+                          _pageFocusNode.requestFocus();
                         case _ComponentMenuAction.copy:
                           copySelectedComponents();
                         case _ComponentMenuAction.copyAsPlainText:
@@ -740,6 +743,11 @@ May this day of your birth be auspicious!
                       }
                     },
                     itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: _ComponentMenuAction.selectAll,
+                        enabled: _viewModel.components.isNotEmpty,
+                        child: const Text('Select all'),
+                      ),
                       PopupMenuItem(
                         value: _ComponentMenuAction.copy,
                         enabled: _viewModel.selectedComponent != null,

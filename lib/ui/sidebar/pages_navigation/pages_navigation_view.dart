@@ -35,6 +35,9 @@ class PagesNavigationView extends StatefulWidget {
     required this.canMoveNode,
     required this.onMoveNode,
     required this.onChanged,
+    this.onCopyPages,
+    this.onDeletePages,
+    this.onPagesMoved,
     this.onSearch,
     this.searchPanel,
   });
@@ -43,6 +46,9 @@ class PagesNavigationView extends StatefulWidget {
   static const double maxWidth = 420;
   static const double defaultWidth = 282;
 
+  final Future<void> Function(Set<NavigationNode>)? onCopyPages;
+  final Future<void> Function(Set<NavigationNode>)? onDeletePages;
+  final VoidCallback? onPagesMoved;
   final VoidCallback? onSearch;
   final Widget? searchPanel;
   final PagesNavigationVM controller;
@@ -76,6 +82,135 @@ class PagesNavigationView extends StatefulWidget {
 class _PagesNavigationViewState extends State<PagesNavigationView> {
   NavigationNode? _editingNode;
 
+  NavigationNode? _rangeAnchor;
+  NavigationNode? _rangeEnd;
+  Set<NavigationNode> _range = {};
+  bool _batchBusy = false;
+
+  Set<NavigationNode> get _selectedPages =>
+      !widget.isReadOnly && _rangeAnchor == widget.controller.selectedNode
+      ? _range
+      : const {};
+
+  Iterable<NavigationNode> _visiblePages(Iterable<NavigationNode> nodes) sync* {
+    for (final node in nodes) {
+      if (node.isPage) yield node;
+      if (node.isGroup || node.isExpanded) {
+        yield* _visiblePages(node.children);
+      }
+    }
+  }
+
+  void _selectRange(List<NavigationNode> pages, int anchor, int end) {
+    setState(() {
+      _rangeAnchor = pages[anchor];
+      _rangeEnd = pages[end];
+      _range = pages
+          .sublist(
+            anchor < end ? anchor : end,
+            (anchor > end ? anchor : end) + 1,
+          )
+          .toSet();
+    });
+  }
+
+  bool _extendRange(bool down) {
+    if (widget.isReadOnly || _batchBusy || _editingNode != null) return false;
+    final pages = _visiblePages(widget.controller.groups).toList();
+    final anchor = pages.indexWhere(
+      (page) => page == widget.controller.selectedNode,
+    );
+    if (anchor < 0) return false;
+    final extent = _selectedPages.isEmpty
+        ? anchor
+        : pages.indexWhere((page) => page == _rangeEnd);
+    final end = ((extent < 0 ? anchor : extent) + (down ? 1 : -1)).clamp(
+      0,
+      pages.length - 1,
+    );
+    _selectRange(pages, anchor, end);
+    return true;
+  }
+
+  Future<void> _applyToSelectedPages(
+    Future<void> Function(Set<NavigationNode>) action,
+  ) async {
+    setState(() => _batchBusy = true);
+    try {
+      await action(Set.of(_selectedPages));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not complete the page action.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
+  void _selectRow(NavigationNode node) {
+    if (_batchBusy) return;
+    if (!widget.isReadOnly &&
+        node.isPage &&
+        HardwareKeyboard.instance.isShiftPressed) {
+      final pages = _visiblePages(widget.controller.groups).toList();
+      final anchor = pages.indexWhere(
+        (page) => page == widget.controller.selectedNode,
+      );
+      final end = pages.indexOf(node);
+      if (anchor >= 0 && end >= 0) {
+        _selectRange(pages, anchor, end);
+        return;
+      }
+    }
+    setState(() {
+      _rangeAnchor = null;
+      _rangeEnd = null;
+      _range = {};
+      _editingNode = null;
+    });
+    widget.onPageSelected(node);
+  }
+
+  bool _canMove(
+    NavigationNode source,
+    NavigationNode target, {
+    required bool into,
+  }) {
+    if (widget.isReadOnly || _batchBusy) return false;
+    final selectedPages = _selectedPages;
+    if (!selectedPages.contains(source) || selectedPages.length < 2) {
+      return widget.canMoveNode(source, target, into: into);
+    }
+    return widget.controller
+        .selectedRoots(selectedPages)
+        .every((page) => widget.canMoveNode(page, target, into: into));
+  }
+
+  void _move(
+    NavigationNode source,
+    NavigationNode target,
+    bool before,
+    bool into,
+  ) {
+    if (!_canMove(source, target, into: into)) return;
+    final selectedPages = _selectedPages;
+    if (!selectedPages.contains(source) || selectedPages.length < 2) {
+      widget.onMoveNode(source, target, before, into);
+      return;
+    }
+    if (widget.controller.moveNodes(
+      selectedPages.toList(),
+      target,
+      before: before,
+      into: into,
+    )) {
+      widget.onPagesMoved?.call();
+      setState(() {});
+    }
+  }
+
   void _startEditing() {
     final selectedNode = widget.controller.selectedNode;
     if (selectedNode != null) {
@@ -91,6 +226,8 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
   @override
   Widget build(BuildContext context) {
     final selectedPagePath = widget.controller.selectedPagePath;
+    final selectedPages = _selectedPages;
+    final hasRange = selectedPages.length > 1;
     return Container(
       width: widget.width,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -114,15 +251,23 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
                     onChanged: widget.onChanged,
                   ),
                   NavigationMoreMenu(
-                    hasSelection: widget.controller.selectedNode != null,
-                    canPaste: widget.canPasteNode,
+                    hasSelection:
+                        widget.controller.selectedNode != null && !_batchBusy,
+                    hasRange: hasRange,
+                    canPaste: widget.canPasteNode && !_batchBusy,
                     onDuplicate: widget.onDuplicateNode,
-                    onCopy: widget.onCopyNode,
+                    onCopy: hasRange && widget.onCopyPages != null
+                        ? () => _applyToSelectedPages(widget.onCopyPages!)
+                        : widget.onCopyNode,
                     onPaste: widget.onPasteNode,
                     onRename: _startEditing,
                     onDelete: () {
                       _editingNode = null;
-                      widget.onDeleteNode();
+                      if (hasRange && widget.onDeletePages != null) {
+                        _applyToSelectedPages(widget.onDeletePages!);
+                      } else {
+                        widget.onDeleteNode();
+                      }
                     },
                     onChanged: widget.onChanged,
                   ),
@@ -151,12 +296,15 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
                         isReadOnly: widget.isReadOnly,
                         selectedPagePath: selectedPagePath,
                         selectedNode: widget.controller.selectedNode,
-                        onSelected: widget.onPageSelected,
+                        onSelected: _selectRow,
+                        selectedPages: selectedPages,
+                        rangeEnd: selectedPages.isEmpty ? null : _rangeEnd,
+                        onExtendRange: _extendRange,
                         editingNode: _editingNode,
                         onStartEditing: _startEditing,
                         onRename: _finishEditing,
-                        canMoveNode: widget.canMoveNode,
-                        onMoveNode: widget.onMoveNode,
+                        canMoveNode: _canMove,
+                        onMoveNode: _move,
                         onChanged: () => setState(() {}),
                       ),
                   ],
@@ -175,6 +323,9 @@ class _NavigationBranch extends StatefulWidget {
     required this.depth,
     required this.isReadOnly,
     required this.selectedPagePath,
+    required this.selectedPages,
+    required this.rangeEnd,
+    required this.onExtendRange,
     required this.selectedNode,
     required this.onSelected,
     required this.editingNode,
@@ -189,6 +340,9 @@ class _NavigationBranch extends StatefulWidget {
   final int depth;
   final bool isReadOnly;
   final Set<NavigationNode> selectedPagePath;
+  final Set<NavigationNode> selectedPages;
+  final NavigationNode? rangeEnd;
+  final bool Function(bool down) onExtendRange;
   final NavigationNode? selectedNode;
   final ValueChanged<NavigationNode> onSelected;
   final NavigationNode? editingNode;
@@ -222,6 +376,12 @@ class _NavigationBranchState extends State<_NavigationBranch> {
   @override
   void didUpdateWidget(covariant _NavigationBranch oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.rangeEnd == widget.node &&
+        oldWidget.rangeEnd != widget.rangeEnd) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Scrollable.ensureVisible(context);
+      });
+    }
     if (!_isEditing && oldWidget.node.title != widget.node.title) {
       _titleController.text = widget.node.title;
     }
@@ -256,10 +416,21 @@ class _NavigationBranchState extends State<_NavigationBranch> {
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    if (!_isEditing &&
+        _rowFocusNode.hasPrimaryFocus &&
+        (event is KeyDownEvent || event is KeyRepeatEvent) &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        (key == LogicalKeyboardKey.arrowUp ||
+            key == LogicalKeyboardKey.arrowDown) &&
+        widget.onExtendRange(key == LogicalKeyboardKey.arrowDown)) {
+      return KeyEventResult.handled;
+    }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.enter &&
         !_isEditing &&
-        !widget.isReadOnly) {
+        !widget.isReadOnly &&
+        widget.selectedPages.length < 2) {
       widget.onStartEditing();
       return KeyEventResult.handled;
     }
@@ -319,7 +490,10 @@ class _NavigationBranchState extends State<_NavigationBranch> {
 
   void _acceptDrop(DragTargetDetails<NavigationNode> details) {
     final zone = _dropZoneFor(details);
-    if (zone == null) return;
+    if (zone == null || !_canAcceptDrop(details)) {
+      setState(() => _activeDropZone = null);
+      return;
+    }
     widget.onMoveNode(
       details.data,
       widget.node,
@@ -336,6 +510,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
   }
 
   Widget _draggableFor(BuildContext context, Widget child) {
+    if (widget.isReadOnly) return child;
     final platform = Theme.of(context).platform;
     final isDesktop =
         platform == TargetPlatform.macOS ||
@@ -370,7 +545,8 @@ class _NavigationBranchState extends State<_NavigationBranch> {
     final node = widget.node;
     final hasChildren = node.children.isNotEmpty;
     final canExpand = !node.isGroup && hasChildren;
-    final isSelected = widget.selectedNode == node;
+    final isSelected =
+        widget.selectedPages.contains(node) || widget.selectedNode == node;
     final isInSelectedPagePath = widget.selectedPagePath.contains(node);
     final colorScheme = Theme.of(context).colorScheme;
     final selectedPathColor = colorScheme.brightness == Brightness.dark
@@ -398,7 +574,10 @@ class _NavigationBranchState extends State<_NavigationBranch> {
               builder: (context, candidates, _) => _draggableFor(
                 context,
                 InkWell(
-                  onTap: () => widget.onSelected(node),
+                  onTap: () {
+                    _rowFocusNode.requestFocus();
+                    widget.onSelected(node);
+                  },
                   child: Container(
                     key: _rowKey,
                     margin: const EdgeInsets.symmetric(
@@ -535,6 +714,9 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                 depth: widget.depth + 1,
                 isReadOnly: widget.isReadOnly,
                 selectedPagePath: widget.selectedPagePath,
+                selectedPages: widget.selectedPages,
+                rangeEnd: widget.rangeEnd,
+                onExtendRange: widget.onExtendRange,
                 selectedNode: widget.selectedNode,
                 onSelected: widget.onSelected,
                 editingNode: widget.editingNode,

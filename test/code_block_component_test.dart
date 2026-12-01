@@ -12,7 +12,7 @@ void main() {
         home: Scaffold(
           body: CodeBlockComponentView(
             state: state,
-            isSelected: false,
+            isSelected: true,
             readOnly: true,
             onSelect: () {},
           ),
@@ -45,6 +45,7 @@ void main() {
     );
 
     final field = tester.widget<TextField>(find.byType(TextField));
+    expect(find.byType(DropdownButton<String>), findsNothing);
     expect(field.minLines, 1);
     expect(field.maxLines, isNull);
 

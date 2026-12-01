@@ -5,14 +5,16 @@ import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_vm.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('PagesNavigationVM selected-node actions', () {
-    testWidgets('dragging a page row into a group moves it there', (
+    testWidgets('moves a page by drag and selects a range with Shift', (
       tester,
     ) async {
       final navigation = PagesNavigationVM();
+      Set<NavigationNode>? copiedPages;
       final sourceGroup = navigation.addGroup(title: 'Source group');
       final sourcePage = NavigationNode.page(
         title: 'Source page',
@@ -46,6 +48,7 @@ void main() {
                 onDeleteNode: () {},
                 onDuplicateNode: () {},
                 onCopyNode: () {},
+                onCopyPages: (pages) async => copiedPages = pages,
                 onPasteNode: () {},
                 canPasteNode: true,
                 canMoveNode: navigation.canMoveNode,
@@ -70,6 +73,38 @@ void main() {
       expect(sourceGroup.children, isEmpty);
       expect(targetGroup.children, [targetPage, sourcePage]);
       expect(navigation.groups.every((node) => node.isGroup), isTrue);
+
+      final sourceRow = find.ancestor(
+        of: find.text('Source page'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color ==
+                  Theme.of(tester.element(find.text('Source page')))
+                      .colorScheme
+                      .primaryContainer,
+        ),
+      );
+      await tester.tap(find.text('Existing page'));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('Source page'));
+      await tester.pump();
+      expect(sourceRow, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(sourceRow, findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+
+      expect(navigation.selectedNode, targetPage);
+      await tester.tap(find.byTooltip('More navigation options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(copiedPages, {targetPage, sourcePage});
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     test('tracks the selected page path through collapsed ancestors', () {
@@ -238,6 +273,28 @@ void main() {
       expect(navigation.moveNode(child, group, into: true), isTrue);
       expect(parent.children, isEmpty);
       expect(group.children, [parent, sibling, child]);
+    });
+
+    test('moves selected subtrees in sidebar order without splitting them', () {
+      final navigation = PagesNavigationVM();
+      final source = navigation.addGroup(title: 'Source');
+      final target = navigation.addGroup(title: 'Target');
+      final parent = NavigationNode.page(title: 'Parent', pageId: 'parent');
+      final child = NavigationNode.page(title: 'Child', pageId: 'child');
+      final sibling = NavigationNode.page(title: 'Sibling', pageId: 'sibling');
+      final anchor = NavigationNode.page(title: 'Anchor', pageId: 'anchor');
+      source.children.addAll([parent, sibling]);
+      parent.children.add(child);
+      target.children.add(anchor);
+      final selection = [sibling, child, parent];
+
+      expect(navigation.selectedRoots(selection.toSet()), [parent, sibling]);
+      expect(navigation.moveNodes(selection, child, before: true), isFalse);
+      expect(source.children, [parent, sibling]);
+      expect(navigation.moveNodes(selection, anchor), isTrue);
+      expect(source.children, isEmpty);
+      expect(target.children, [anchor, parent, sibling]);
+      expect(parent.children, [child]);
     });
 
     test('adds an asset folder under a selected page and keeps it a leaf', () {

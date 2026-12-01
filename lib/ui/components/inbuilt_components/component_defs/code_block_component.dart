@@ -231,7 +231,7 @@ class _CodeBlockComponentViewState extends State<CodeBlockComponentView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildToolbar(colorScheme),
+            if (widget.isSelected) _buildToolbar(colorScheme),
             CodeTheme(
               data: CodeThemeData(
                 styles: {

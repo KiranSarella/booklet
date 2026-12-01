@@ -421,13 +421,18 @@ class EditorController extends ChangeNotifier {
     if (node == null) {
       return;
     }
-    final bundle = await BookletFile.exportNavigationSubtree(
-      packagePath: _documentPath,
-      node: node,
-      loadedPages: viewModel.loadedPages,
-      theme: editorTheme,
+    await copyNavigationNodes({node});
+  }
+
+  Future<void> copyNavigationNodes(Set<NavigationNode> selection) async {
+    final nodes = viewModel.navigation.selectedRoots(selection);
+    if (nodes.isEmpty) return;
+    final bundles = [
+      for (final node in nodes) await _exportNavigationNode(node),
+    ];
+    await navigationClipboardController.copy(
+      bundles.length == 1 ? bundles.single : {'subtrees': bundles},
     );
-    await navigationClipboardController.copy(bundle);
   }
 
   Future<void> duplicateSelectedNavigationNode() async {
@@ -461,20 +466,32 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final bundle = await navigationClipboardController.paste();
-    final rawNode = bundle?['node'];
-    if (bundle == null || rawNode is! Map) {
-      return;
+    if (bundle == null) return;
+    final subtrees = bundle['subtrees'];
+    final bundles = subtrees is List ? subtrees.whereType<Map>() : [bundle];
+    NavigationNode? lastCopy;
+    for (final subtree in bundles) {
+      final rawNode = subtree['node'];
+      if (rawNode is! Map) continue;
+      final sourceNode = NavigationNode.fromJson(
+        Map<String, dynamic>.from(rawNode),
+      );
+      final copiedNode = viewModel.navigation.pasteNode(sourceNode);
+      if (copiedNode == null) continue;
+      try {
+        await _importNavigationNode(
+          Map<String, dynamic>.from(subtree),
+          sourceNode,
+          copiedNode,
+        );
+      } catch (_) {
+        viewModel.navigation.deleteNode(copiedNode);
+        rethrow;
+      }
+      markDocumentChanged();
+      lastCopy = copiedNode;
     }
-    final sourceNode = NavigationNode.fromJson(
-      Map<String, dynamic>.from(rawNode),
-    );
-    final copiedNode = viewModel.navigation.pasteNode(sourceNode);
-    if (copiedNode == null) {
-      return;
-    }
-    await _importNavigationNode(bundle, sourceNode, copiedNode);
-    markDocumentChanged();
-    await _activateCopiedNode(copiedNode);
+    if (lastCopy != null) await _activateCopiedNode(lastCopy);
   }
 
   Future<void> _importNavigationNode(
@@ -913,16 +930,10 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteSelectedNode() => _trashAction(() async {
-    final node = viewModel.navigation.selectedNode;
-    if (node == null) return;
-    // Flush staged pages before deleting.
-    await flushAutoSave();
-    if (_autoSaveError != null) {
-      throw StateError('Save failed. The item has not been deleted.');
-    }
+  Future<Map<String, dynamic>> _exportNavigationNode(
+    NavigationNode node,
+  ) async {
     final extraPages = <PageContent>[];
-    late final Map<String, dynamic> bundle;
     try {
       final loadedIds = viewModel.loadedPages.map((page) => page.id).toSet();
       for (final pageNode in _pageNodes(node)) {
@@ -933,7 +944,7 @@ class EditorController extends ChangeNotifier {
           );
         }
       }
-      bundle = await BookletFile.exportNavigationSubtree(
+      return await BookletFile.exportNavigationSubtree(
         packagePath: _documentPath,
         node: node,
         loadedPages: [...viewModel.loadedPages, ...extraPages],
@@ -944,6 +955,32 @@ class EditorController extends ChangeNotifier {
         page.dispose();
       }
     }
+  }
+
+  Future<void> deleteSelectedNode() {
+    final node = viewModel.navigation.selectedNode;
+    return node == null ? Future.value() : deleteNavigationNodes({node});
+  }
+
+  Future<void> deleteNavigationNodes(Set<NavigationNode> selection) =>
+      _trashAction(() async {
+        final nodes = viewModel.navigation.selectedRoots(selection);
+        if (nodes.isEmpty) return;
+        await flushAutoSave();
+        if (_autoSaveError != null) {
+          throw StateError('Save failed. The items have not been deleted.');
+        }
+        for (final node in nodes) {
+          await _deleteNavigationNode(node, await _exportNavigationNode(node));
+        }
+        final selected = viewModel.navigation.selectedNode;
+        if (selected != null) await _activateCopiedNode(selected);
+      });
+
+  Future<void> _deleteNavigationNode(
+    NavigationNode node,
+    Map<String, dynamic> bundle,
+  ) async {
     final package =
         _documentPath ??
         (_unsavedTrashPackage ??= (await Directory.systemTemp.createTemp(
@@ -951,8 +988,7 @@ class EditorController extends ChangeNotifier {
         )).path);
     await DeletedItems.add(package, bundle);
     // Do not remove any live data until the recoverable copy is durable.
-    viewModel.navigation.selectNode(node);
-    final removedNode = viewModel.deleteSelectedNode();
+    final removedNode = viewModel.deleteNode(node);
     if (removedNode == null) return;
     assetManagerController.selectFolder(
       viewModel.navigation.selectedNode,
@@ -971,9 +1007,7 @@ class EditorController extends ChangeNotifier {
         if (await file.exists()) await file.delete();
       }
     }
-    final selected = viewModel.navigation.selectedNode;
-    if (selected != null) await _activateCopiedNode(selected);
-  });
+  }
 
   Future<bool> saveBooklet() => _save(saveAs: false);
 

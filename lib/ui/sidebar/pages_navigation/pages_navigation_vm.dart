@@ -154,6 +154,20 @@ class PagesNavigationVM {
     return duplicate;
   }
 
+  List<NavigationNode> selectedRoots(Set<NavigationNode> selection) {
+    final roots = <NavigationNode>[];
+    void visit(NavigationNode node) {
+      if (selection.contains(node)) {
+        roots.add(node);
+      } else {
+        node.children.forEach(visit);
+      }
+    }
+
+    groups.forEach(visit);
+    return roots;
+  }
+
   bool canMoveNode(
     NavigationNode source,
     NavigationNode target, {
@@ -176,7 +190,7 @@ class PagesNavigationVM {
     if (!target.isPage) {
       return false;
     }
-    return !into || !_containsNode(source, target);
+    return !_containsNode(source, target);
   }
 
   bool moveNode(
@@ -185,32 +199,33 @@ class PagesNavigationVM {
     bool before = false,
     bool into = false,
   }) {
-    if (!canMoveNode(source, target, into: into)) {
+    return moveNodes([source], target, before: before, into: into);
+  }
+
+  bool moveNodes(
+    List<NavigationNode> sources,
+    NavigationNode target, {
+    bool before = false,
+    bool into = false,
+  }) {
+    final roots = selectedRoots(sources.toSet());
+    if (roots.isEmpty ||
+        !roots.every((source) => canMoveNode(source, target, into: into))) {
       return false;
     }
 
-    final sourceSiblings = _siblingsOf(source);
-    final destination = into
-        ? target.children
-        : target.isGroup
-        ? groups
-        : _siblingsOf(target);
-    if (into && destination.contains(source)) {
+    final destination = into ? target.children : _siblingsOf(target);
+    if (into && roots.length == 1 && destination.contains(roots.single)) {
       return false;
     }
-
-    sourceSiblings.remove(source);
-    if (into) {
-      if (target.isGroup && before) {
-        destination.insert(0, source);
-      } else {
-        destination.add(source);
-      }
-      target.isExpanded = true;
-    } else {
-      final targetIndex = destination.indexOf(target);
-      destination.insert(targetIndex + (before ? 0 : 1), source);
+    for (final source in roots) {
+      _siblingsOf(source).remove(source);
     }
+    final index = into
+        ? (target.isGroup && before ? 0 : destination.length)
+        : destination.indexOf(target) + (before ? 0 : 1);
+    destination.insertAll(index, roots);
+    if (into) target.isExpanded = true;
     return true;
   }
 

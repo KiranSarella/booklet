@@ -771,8 +771,9 @@ class EditorVM {
     _documentChanged();
   }
 
-  NavigationNode? deleteSelectedNode() {
-    final selectedNode = navigation.selectedNode;
+  NavigationNode? deleteSelectedNode() => deleteNode(navigation.selectedNode);
+
+  NavigationNode? deleteNode(NavigationNode? selectedNode) {
     if (selectedNode == null) {
       return null;
     }
@@ -875,6 +876,12 @@ class EditorVM {
       ..addAll(range);
     _selectedComponent = component;
     _anchorIndex = anchor;
+  }
+
+  void selectAllComponents() {
+    if (components.isEmpty) return;
+    selectComponent(components.first);
+    selectComponentRange(components.last);
   }
 
   void extendSelectionWithArrowKey(bool moveDown) {

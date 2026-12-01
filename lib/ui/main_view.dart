@@ -190,6 +190,12 @@ class MainViewState extends State<MainView> {
                                     widget.controller
                                         .copySelectedNavigationNode(),
                                   ),
+                                  onPagesMoved:
+                                      widget.controller.markDocumentChanged,
+                                  onCopyPages:
+                                      widget.controller.copyNavigationNodes,
+                                  onDeletePages:
+                                      widget.controller.deleteNavigationNodes,
                                   onPasteNode: () => unawaited(
                                     widget.controller
                                         .pasteSelectedNavigationNode(),
