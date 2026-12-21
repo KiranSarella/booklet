@@ -23,6 +23,103 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+  test(
+    'legacy groups, parent pages and indexed assets survive save and reopen',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('booklet_legacy');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = dir.path;
+      await Directory('$path/assets/files').create(recursive: true);
+      await File('$path/assets/files/index.json').writeAsString(
+        jsonEncode([
+          {'id': 'file', 'name': 'file.txt'},
+        ]),
+      );
+      await File('$path/assets/files/file.txt').writeAsString('attachment');
+      final manifest = File('$path/content.json');
+      await manifest.writeAsString(
+        jsonEncode({
+          'selectedPageId': 'parent',
+          'selectedAssetFolderId': 'files',
+          'navigation': [
+            {
+              'type': 'group',
+              'title': 'Book',
+              'children': [
+                {
+                  'type': 'page',
+                  'title': 'Chapter',
+                  'pageId': 'parent',
+                  'isExpanded': false,
+                  'children': [
+                    {'type': 'page', 'title': 'Lesson', 'pageId': 'child'},
+                    {
+                      'type': 'assetsFolder',
+                      'folderId': 'files',
+                      'title': 'Files',
+                      'assetLayout': 'icons',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          'pages': [
+            for (final id in ['parent', 'child'])
+              {
+                'id': id,
+                'title': id,
+                'components': [
+                  {'id': 'code-$id', 'type': 'code', 'code': 'original $id'},
+                ],
+              },
+          ],
+        }),
+      );
+      final old = await BookletFile.loadManifestAtPath(path);
+      final chapter = old.groups.single.children.single;
+      expect(chapter.isFolder, isTrue);
+      expect(chapter.isExpanded, isFalse);
+      expect(chapter.children.map((n) => n.title), [
+        'Chapter',
+        'Lesson',
+        'Files',
+      ]);
+      expect(chapter.children.last.pageId, old.selectedPageId);
+      await BookletFile.saveManifest(
+        packagePath: path,
+        groups: old.groups,
+        selectedPageId: old.selectedPageId,
+      );
+      final reopened = await BookletFile.loadManifestAtPath(path);
+      expect(reopened.groups.single.type, NavigationNodeType.folder);
+      final nodes = reopened.groups.single.children.single.children;
+      expect(nodes.map((n) => n.pageId), [
+        'parent',
+        'child',
+        old.selectedPageId,
+      ]);
+      for (final node in nodes.take(2)) {
+        final page = jsonDecode(
+          await File('$path/pages/${node.pageId}.json').readAsString(),
+        );
+        expect(page['components'].single['code'], 'original ${node.pageId}');
+      }
+      final files = await BookletFile.loadPage(
+        path,
+        old.selectedPageId!,
+        PageSettingsController(DocumentSettingsController()),
+      );
+      addTearDown(files.dispose);
+      final state =
+          files.components.single.component.state as AssetsComponentState;
+      expect(state.folder.assetLayout, AssetLayout.icons);
+      expect(
+        await File(state.folder.assets.single.path).readAsString(),
+        'attachment',
+      );
+    },
+  );
 
   test(
     'copies nested navigation pages and resources between booklets',
@@ -53,23 +150,20 @@ void main() {
         ],
       );
       await BookletFile.savePage(sourcePath, page);
-      final sourceGroup = NavigationNode.group(title: 'Copied group');
+      final sourceGroup = NavigationNode.folder(title: 'Copied group');
       final sourcePage = NavigationNode.page(
         title: page.title,
         pageId: page.id,
       );
-      final sourceFolder = NavigationNode.assetsFolder(
-        title: 'References',
-        folderId: 'folder-original',
-      );
-      sourceFolder.assets.add(
-        const BookletAsset(
+      final files = InbuiltComponents.prepareCompoent('files', 'assets');
+      (files.state as AssetsComponentState).folder.assets.add(
+        BookletAsset(
           id: 'asset-original',
           name: 'paper.pdf',
-          path: 'assets/folder-original/asset-original.pdf',
+          path: assetFile.path,
         ),
       );
-      sourcePage.children.add(sourceFolder);
+      page.components.add(ComponentBox(component: files));
       sourceGroup.children.add(sourcePage);
 
       final bundle = await BookletFile.exportNavigationSubtree(
@@ -81,7 +175,7 @@ void main() {
       final bundledNode = NavigationNode.fromJson(
         Map<String, dynamic>.from(bundle['node'] as Map),
       );
-      final navigation = PagesNavigationVM()..addGroup(title: 'Existing');
+      final navigation = PagesNavigationVM()..addFolder(title: 'Existing');
       final copiedGroup = navigation.pasteNode(bundledNode)!;
 
       await BookletFile.importNavigationSubtree(
@@ -89,26 +183,24 @@ void main() {
         sourceNode: bundledNode,
         copiedNode: copiedGroup,
         bundle: bundle,
-        useAbsoluteAssetPaths: false,
       );
 
       final copiedPage = copiedGroup.children.single;
-      final copiedFolder = copiedPage.children.single;
       expect(copiedPage.pageId, isNot(page.id));
-      expect(copiedFolder.folderId, isNot(sourceFolder.folderId));
-      expect(copiedFolder.assets.single.id, isNot('asset-original'));
-      expect(
-        File('$targetPath/${copiedFolder.assets.single.path}')
-            .readAsBytesSync(),
-        [1, 2, 3, 4],
-      );
-
       final loadedCopy = await BookletFile.loadPage(
         targetPath,
         copiedPage.pageId!,
         PageSettingsController(DocumentSettingsController()),
       );
-      final copiedImage = loadedCopy.components.single.component;
+      final copiedImage = loadedCopy.components.first.component;
+      final copiedFiles =
+          loadedCopy.components.last.component.state as AssetsComponentState;
+      expect(File(copiedFiles.folder.assets.single.path).readAsBytesSync(), [
+        1,
+        2,
+        3,
+        4,
+      ]);
       expect(File(copiedImage.output as String).existsSync(), isTrue);
 
       page.dispose();
@@ -168,7 +260,10 @@ void main() {
         'booklet_list_component_test',
       );
       final packagePath = '${tempDir.path}/test_booklet';
-      final bullet = InbuiltComponents.prepareCompoent('bullet-1', 'bulleted_list');
+      final bullet = InbuiltComponents.prepareCompoent(
+        'bullet-1',
+        'bulleted_list',
+      );
       final bulletState = bullet.state as BulletedListComponentState
         ..symbol = '👩🏽‍🚀'
         ..nestingLevel = 2;
@@ -204,11 +299,13 @@ void main() {
         PageSettingsController(DocumentSettingsController()),
       );
       final loadedBullet =
-          loadedPage.components[0].component.state as BulletedListComponentState;
-      final loadedNumbered = loadedPage.components[1].component.state
-          as NumberedListComponentState;
-      final loadedChecklist = loadedPage.components[2].component.state
-          as ChecklistComponentState;
+          loadedPage.components[0].component.state
+              as BulletedListComponentState;
+      final loadedNumbered =
+          loadedPage.components[1].component.state
+              as NumberedListComponentState;
+      final loadedChecklist =
+          loadedPage.components[2].component.state as ChecklistComponentState;
 
       expect(loadedBullet.symbol, '👩🏽‍🚀');
       expect(loadedBullet.nestingLevel, 2);

@@ -164,18 +164,10 @@ class MainViewState extends State<MainView> {
                                       .documentSettingsController
                                       .isReadOnly,
                                   onPageSelected: widget.controller.selectNode,
-                                  onCreateGroup: () =>
-                                      setState(_viewModel.addGroup),
+                                  onCreateFolder: () =>
+                                      setState(_viewModel.addFolder),
                                   onAddPageBelow: () =>
                                       setState(_viewModel.addPageBelowSelected),
-                                  onAddChildPage: () =>
-                                      setState(_viewModel.addChildPageSelected),
-                                  onAddAssetsFolderBelow: () => setState(
-                                    widget.controller.addAssetsFolderBelow,
-                                  ),
-                                  onAddAssetsFolderInside: () => setState(
-                                    widget.controller.addAssetsFolderInside,
-                                  ),
                                   onRenameNode: (title) => setState(
                                     () => _viewModel.renameSelectedNode(title),
                                   ),

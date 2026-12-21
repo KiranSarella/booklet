@@ -12,7 +12,7 @@ import 'package:booklet/ui/components/component_box.dart';
 import 'package:booklet/ui/components/component_snapshot.dart';
 import 'package:booklet/ui/components/component_state.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/assets_component.dart';
-import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -129,18 +129,12 @@ void main() {
   });
 
   test(
-    'asset folders remember their layouts independently after reopening',
+    'assets components remember their layouts independently after reopening',
     () async {
       final directory = await Directory.systemTemp.createTemp('asset_layouts');
       addTearDown(() => directory.delete(recursive: true));
-      final first = NavigationNode.assetsFolder(
-        title: 'First',
-        folderId: 'first',
-      );
-      final second = NavigationNode.assetsFolder(
-        title: 'Second',
-        folderId: 'second',
-      );
+      final first = AssetCollection(title: 'First', folderId: 'first');
+      final second = AssetCollection(title: 'Second', folderId: 'second');
       final controller = AssetManagerController();
       addTearDown(controller.dispose);
 
@@ -151,16 +145,37 @@ void main() {
       controller.selectFolder(first, directory.path);
       expect(controller.layout, AssetLayout.icons);
 
-      await BookletFile.saveManifest(
-        packagePath: directory.path,
-        groups: [first, second],
-        selectedPageId: null,
+      final page = PageContent(
+        id: 'layouts',
+        title: 'Layouts',
+        components: [
+          for (final collection in [first, second])
+            ComponentBox(
+              component: AssetsComponent(id: collection.folderId)
+                ..state.folder.assetLayout = collection.assetLayout,
+            ),
+        ],
       );
-      final reopened = await BookletFile.loadManifestAtPath(directory.path);
-      controller.selectFolder(reopened.groups.last, directory.path);
-      expect(controller.layout, AssetLayout.list);
-      controller.selectFolder(reopened.groups.first, directory.path);
-      expect(controller.layout, AssetLayout.icons);
+      addTearDown(page.dispose);
+      await BookletFile.savePage(directory.path, page);
+      final reopened = await BookletFile.loadPage(
+        directory.path,
+        page.id,
+        PageSettingsController(DocumentSettingsController()),
+      );
+      addTearDown(reopened.dispose);
+      expect(
+        (reopened.components.last.component.state as AssetsComponentState)
+            .folder
+            .assetLayout,
+        AssetLayout.list,
+      );
+      expect(
+        (reopened.components.first.component.state as AssetsComponentState)
+            .folder
+            .assetLayout,
+        AssetLayout.icons,
+      );
     },
   );
 

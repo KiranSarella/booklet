@@ -6,9 +6,11 @@ import 'package:booklet/ui/components/component_snapshot.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/code_block_component.dart';
 import 'package:booklet/ui/detail/editor/editor_vm.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   test('imports and selects a new editable page without replacing existing content', () {
     final settings = DocumentSettingsController();
     final theme = PageSettingsController(settings);
@@ -25,6 +27,8 @@ void main() {
       <img src="image.png"><video src="https://example.com/movie.mp4"></video>
       </article>''', baseUri: Uri.file('/tmp/docs/index.html'));
     vm.importHtml(result);
+    expect(vm.navigation.selectedNode!.children, isEmpty);
+    expect(vm.navigation.selectedNode!.isPage, isTrue);
     expect(vm.loadedPages.length, 2);
     expect(vm.selectedPage!.id, isNot(originalId));
     expect(vm.selectedPage!.title, 'Guide');

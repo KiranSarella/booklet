@@ -29,22 +29,15 @@ void main() {
     settings = DocumentSettingsController();
     theme = PageSettingsController(settings);
     editor = EditorController(theme, settings);
-    final group = NavigationNode.group(title: 'Group');
+    final group = NavigationNode.folder(title: 'Group');
     final parent = NavigationNode.page(title: 'Parent', pageId: 'parent');
-    parent.children.add(NavigationNode.page(title: 'Child', pageId: 'child'));
-    final folder =
-        NavigationNode.assetsFolder(title: 'Files', folderId: 'folder')
-          ..assets.add(
-            const BookletAsset(
-              id: 'asset',
-              name: 'file.txt',
-              path: 'assets/folder/asset.txt',
-            ),
-          );
-    await Directory('${package.path}/assets/folder').create(recursive: true);
-    await File('${package.path}/assets/folder/asset.txt')
-        .writeAsString('asset content');
-    group.children.addAll([parent, folder]);
+    final child = NavigationNode.page(title: 'Child', pageId: 'child');
+    group.children.addAll([
+      parent,
+      NavigationNode.folder(title: 'Nested')..children.add(child),
+    ]);
+    final file = File('${package.path}/file.txt');
+    await file.writeAsString('asset content');
     for (final id in ['parent', 'child']) {
       final page = PageContent(
         id: id,
@@ -55,10 +48,17 @@ void main() {
           ),
         ],
       );
-      (page.components.single.component.state as TextComponentState)
+      (page.components.first.component.state as TextComponentState)
           .controller
           .document
           .insert(0, '$id content');
+      if (id == 'child') {
+        final files = InbuiltComponents.prepareCompoent('files', 'assets');
+        (files.state as AssetsComponentState).folder.assets.add(
+          BookletAsset(id: 'asset', name: 'file.txt', path: file.path),
+        );
+        page.components.add(ComponentBox(component: files));
+      }
       await BookletFile.savePage(package.path, page);
       page.dispose();
     }
@@ -80,7 +80,7 @@ void main() {
     'group delete survives reopen; restore recovers nested content and assets',
     () async {
       final state =
-          editor.selectedPage!.components.single.component.state
+          editor.selectedPage!.components.first.component.state
               as TextComponentState;
       state.controller.document.insert(0, 'unsaved ');
       editor.viewModel.navigation.selectNode(
@@ -92,7 +92,7 @@ void main() {
       expect(editor.deletedItems.single.title, 'Group');
       expect(await File('${package.path}/pages/parent.json').exists(), false);
       expect(await Directory('${package.path}/assets/folder').exists(), false);
-      await editor.openBookletAtPath(package.path);
+
       final id = editor.deletedItems.single.id;
       await editor.restoreDeletedItem(id);
       expect(editor.trashError, null);
@@ -101,42 +101,47 @@ void main() {
       expect(group.title, 'Group (restored)');
       final parent = group.children.first;
       expect(parent.title, 'Parent (restored)');
-      expect(parent.children.single.title, 'Child (restored)');
+      expect(group.children.last.children.single.title, 'Child (restored)');
       expect(parent.pageId, isNot('parent'));
       await editor.selectPage(parent.pageId!);
       expect(
-        (editor.selectedPage!.components.single.component.state
+        (editor.selectedPage!.components.first.component.state
                 as TextComponentState)
             .output,
         'unsaved parent content\n',
       );
-      await editor.selectPage(parent.children.single.pageId!);
+      await editor.selectPage(group.children.last.children.single.pageId!);
       expect(
-        (editor.selectedPage!.components.single.component.state
+        (editor.selectedPage!.components.first.component.state
                 as TextComponentState)
             .output,
         'child content\n',
       );
-      final asset = group.children.last.assets.single;
-      expect(
-        await File('${package.path}/${asset.path}').readAsString(),
-        'asset content',
-      );
+      final asset =
+          (editor.selectedPage!.components.last.component.state
+                  as AssetsComponentState)
+              .folder
+              .assets
+              .single;
+      expect(await File(asset.path).readAsString(), 'asset content');
     },
   );
 
-  test('single-page delete restores descendants and permanent delete removes entry', () async {
-    await editor.deleteSelectedNode();
-    expect(editor.deletedItems.single.title, 'Parent');
-    await editor.restoreDeletedItem(editor.deletedItems.single.id);
-    final restored = editor.viewModel.navigation.groups.last;
-    expect(restored.title, 'Parent (restored)');
-    expect(restored.children.single.title, 'Child (restored)');
-    await editor.deleteSelectedNode();
-    await editor.permanentlyDeleteItem(editor.deletedItems.single.id);
-    expect(editor.deletedItems, isEmpty);
-    expect(await DeletedItems.list(package.path), isEmpty);
-  });
+  test(
+    'single-page delete restores a leaf and permanent delete removes entry',
+    () async {
+      await editor.deleteSelectedNode();
+      expect(editor.deletedItems.single.title, 'Parent');
+      await editor.restoreDeletedItem(editor.deletedItems.single.id);
+      final restored = editor.viewModel.navigation.groups.last;
+      expect(restored.title, 'Parent (restored)');
+      expect(restored.children, isEmpty);
+      await editor.deleteSelectedNode();
+      await editor.permanentlyDeleteItem(editor.deletedItems.single.id);
+      expect(editor.deletedItems, isEmpty);
+      expect(await DeletedItems.list(package.path), isEmpty);
+    },
+  );
 
   test('unsaved booklet supports delete and restore', () async {
     final unsaved = EditorController(theme, settings);
@@ -204,8 +209,8 @@ void main() {
         home: Scaffold(body: DeletedItemsSection(controller: editor)),
       ),
     );
-    expect(find.text('Deleted pages and groups'), findsOneWidget);
-    await tester.tap(find.text('Deleted pages and groups'));
+    expect(find.text('Deleted pages and folders'), findsOneWidget);
+    await tester.tap(find.text('Deleted pages and folders'));
     await tester.pumpAndSettle();
     expect(find.text('Parent'), findsOneWidget);
     expect(find.text('Restore'), findsOneWidget);

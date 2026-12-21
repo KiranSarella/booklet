@@ -27,7 +27,7 @@ void main() {
         autoSaveDelay: const Duration(hours: 1),
       );
       try {
-        final group = NavigationNode.group(title: 'Chapter');
+        final group = NavigationNode.folder(title: 'Chapter');
         for (final id in ['one', 'two']) {
           group.children.add(
             NavigationNode.page(title: 'Page $id', pageId: id),

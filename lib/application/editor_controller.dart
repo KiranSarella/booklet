@@ -15,7 +15,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show FocusManager;
-import 'package:booklet/application/asset_manager_controller.dart';
+
 import 'package:booklet/application/component_clipboard_controller.dart';
 import 'package:booklet/application/navigation_clipboard_controller.dart';
 import 'package:booklet/business/page_content.dart';
@@ -37,11 +37,10 @@ class EditorController extends ChangeNotifier {
     this.editorTheme,
     this.documentSettingsController, {
     this.autoSaveDelay = const Duration(milliseconds: 750),
-  }) : viewModel = EditorVM(editorTheme),
-       assetManagerController = AssetManagerController() {
+  }) : viewModel = EditorVM(editorTheme) {
     viewModel.setDocumentChangedCallback(_scheduleAutoSave);
     viewModel.onHistoryChanged = notifyListeners;
-    assetManagerController.onDocumentChanged = markDocumentChanged;
+
     _trashExpiryTimer = Timer.periodic(const Duration(hours: 1), (_) {
       if (!trashBusy && !snapshotsBusy) {
         unawaited(
@@ -59,7 +58,7 @@ class EditorController extends ChangeNotifier {
   final PageSettingsController editorTheme;
   final DocumentSettingsController documentSettingsController;
   final EditorVM viewModel;
-  final AssetManagerController assetManagerController;
+
   // Lives on the controller (not the per-page view model) so copied
   // components survive page switches and opening a different booklet.
   final ComponentClipboardController clipboardController =
@@ -121,7 +120,7 @@ class EditorController extends ChangeNotifier {
     // Use the navigation copy implementation to assign fresh IDs throughout.
     final restored = PagesNavigationVM().pasteNode(source)!;
     void rename(NavigationNode node) {
-      if (node.isPage || node.isGroup) node.title = '${node.title} (restored)';
+      node.title = '${node.title} (restored)';
       for (final child in node.children) {
         rename(child);
       }
@@ -506,7 +505,6 @@ class EditorController extends ChangeNotifier {
         sourceNode: sourceNode,
         copiedNode: copiedNode,
         bundle: bundle,
-        useAbsoluteAssetPaths: false,
       );
     } else {
       final stagedPackage = await Directory.systemTemp.createTemp(
@@ -517,7 +515,6 @@ class EditorController extends ChangeNotifier {
         sourceNode: sourceNode,
         copiedNode: copiedNode,
         bundle: bundle,
-        useAbsoluteAssetPaths: true,
       );
       _stagedNavigationSubtrees[stagedPackage.path] = copiedNode;
       for (final pageNode in _pageNodes(copiedNode)) {
@@ -529,8 +526,6 @@ class EditorController extends ChangeNotifier {
   Future<void> _activateCopiedNode(NavigationNode node) async {
     if (node.isPage && node.pageId != null) {
       await selectPage(node.pageId!);
-    } else if (node.isAssetsFolder) {
-      selectNode(node);
     } else {
       notifyListeners();
     }
@@ -655,7 +650,6 @@ class EditorController extends ChangeNotifier {
     viewModel.replaceNavigation(
       manifest.groups,
       selectedPageId: manifest.selectedPageId,
-      selectedAssetFolderId: manifest.selectedAssetFolderId,
     );
     final preferences = await SharedPreferences.getInstance();
     // Use the original archive path, since extracted workspaces change on reopen.
@@ -665,16 +659,8 @@ class EditorController extends ChangeNotifier {
     viewModel.onReadingAnnotationsChanged = (encoded) {
       unawaited(preferences.setString(annotationsKey, encoded));
     };
-    assetManagerController.selectFolder(
-      viewModel.navigation.selectedNode,
-      _documentPath,
-    );
     notifyListeners();
-
-    final selectedFolderId = viewModel.navigation.selectedAssetFolderId;
-    final pageId = selectedFolderId == null
-        ? manifest.selectedPageId ?? _firstPageId(manifest.groups)
-        : null;
+    final pageId = manifest.selectedPageId ?? _firstPageId(manifest.groups);
     if (pageId != null) {
       await selectPage(pageId, saveCurrentPage: false);
     }
@@ -864,6 +850,11 @@ class EditorController extends ChangeNotifier {
 
   Future<void> selectPage(String pageId, {bool saveCurrentPage = true}) async {
     if (viewModel.selectedPageId == pageId && viewModel.selectedPage != null) {
+      // The explorer can point at a folder while this page stays open.
+      if (viewModel.navigation.selectedNode?.pageId != pageId) {
+        viewModel.navigation.selectPage(pageId);
+        notifyListeners();
+      }
       return;
     }
 
@@ -904,29 +895,13 @@ class EditorController extends ChangeNotifier {
 
   void selectNode(NavigationNode node) {
     if (node.isPage && node.pageId != null) {
-      assetManagerController.selectFolder(null, _documentPath);
       selectPage(node.pageId!);
       return;
     }
     ++_selectionRequest;
     isLoadingPage = false;
     viewModel.selectNode(node);
-    assetManagerController.selectFolder(
-      node.isAssetsFolder ? node : null,
-      _documentPath,
-    );
-    notifyListeners();
-  }
 
-  void addAssetsFolderBelow() {
-    final folder = viewModel.addAssetsFolderBelow();
-    assetManagerController.selectFolder(folder, _documentPath);
-    notifyListeners();
-  }
-
-  void addAssetsFolderInside() {
-    final folder = viewModel.addAssetsFolderInside();
-    assetManagerController.selectFolder(folder, _documentPath);
     notifyListeners();
   }
 
@@ -990,17 +965,14 @@ class EditorController extends ChangeNotifier {
     // Do not remove any live data until the recoverable copy is durable.
     final removedNode = viewModel.deleteNode(node);
     if (removedNode == null) return;
-    assetManagerController.selectFolder(
-      viewModel.navigation.selectedNode,
-      _documentPath,
-    );
+
     await flushAutoSave();
     if (_autoSaveError != null) {
       throw StateError(
-        'Deletion could not be saved. A recoverable copy is in Deleted pages and groups.',
+        'Deletion could not be saved. A recoverable copy is in Deleted pages and folders.',
       );
     }
-    await BookletFile.deleteAssetsForNode(_documentPath, removedNode);
+
     if (_documentPath != null) {
       for (final page in _pageNodes(removedNode)) {
         final file = File('$_documentPath/pages/${page.pageId}.json');
@@ -1106,7 +1078,6 @@ class EditorController extends ChangeNotifier {
         packagePath: path,
         groups: viewModel.navigation.groups,
         selectedPageId: viewModel.selectedPageId,
-        selectedAssetFolderId: viewModel.navigation.selectedAssetFolderId,
         sourcePackagePath: sourcePackagePath,
       );
       await _commitPortableDocument();
@@ -1120,10 +1091,6 @@ class EditorController extends ChangeNotifier {
         await Directory(temporaryTrash).delete(recursive: true);
         _unsavedTrashPackage = null;
       }
-      assetManagerController.selectFolder(
-        viewModel.navigation.selectedNode,
-        path,
-      );
     } finally {
       completion.complete();
       _saveInProgress = null;
@@ -1167,7 +1134,7 @@ class EditorController extends ChangeNotifier {
     }
     final workspace = _documentWorkspace;
     if (workspace != null) unawaited(workspace.delete(recursive: true));
-    assetManagerController.dispose();
+
     viewModel.dispose();
     super.dispose();
   }

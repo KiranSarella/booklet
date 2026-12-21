@@ -28,7 +28,7 @@ void main() {
       final theme = PageSettingsController(settings);
       final editor = EditorController(theme, settings);
       try {
-        final group = NavigationNode.group(title: 'Chapter');
+        final group = NavigationNode.folder(title: 'Chapter');
         for (final id in ['one', 'two']) {
           group.children.add(NavigationNode.page(title: id, pageId: id));
           final page = PageContent(

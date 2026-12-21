@@ -1,13 +1,11 @@
 import 'navigation_node.dart';
 
-import 'package:booklet/business/booklet_asset.dart';
 import 'package:uuid/uuid.dart';
 
 class PagesNavigationVM {
   final List<NavigationNode> groups = [];
   NavigationNode? selectedNode;
   String? selectedPageId;
-  String? selectedAssetFolderId;
 
   Set<NavigationNode> get selectedPagePath {
     final page = selectedNode;
@@ -28,27 +26,24 @@ class PagesNavigationVM {
     return path;
   }
 
-  void replaceGroups(
-    List<NavigationNode> nodes, {
-    String? selectedPageId,
-    String? selectedAssetFolderId,
-  }) {
+  void replaceGroups(List<NavigationNode> nodes, {String? selectedPageId}) {
     groups
       ..clear()
       ..addAll(nodes);
     this.selectedPageId = selectedPageId;
-    selectedNode = selectedAssetFolderId == null
-        ? (selectedPageId == null
-              ? null
-              : _findNode((node) => node.pageId == selectedPageId))
-        : _findNode((node) => node.folderId == selectedAssetFolderId);
-    this.selectedAssetFolderId = selectedNode?.folderId;
+    selectedNode = selectedPageId == null
+        ? null
+        : _findNode((n) => n.pageId == selectedPageId);
   }
 
-  NavigationNode addGroup({String title = 'New group'}) {
-    final group = NavigationNode.group(title: title);
-    groups.add(group);
-    return group;
+  NavigationNode addFolder({String title = 'New folder', bool atRoot = false}) {
+    final folder = NavigationNode.folder(title: title);
+    if (atRoot) {
+      groups.add(folder);
+    } else {
+      _insert(folder, selectedNode);
+    }
+    return folder;
   }
 
   void selectPage(String pageId) {
@@ -66,38 +61,32 @@ class PagesNavigationVM {
     if (node.isPage) {
       selectedPageId = node.pageId;
     }
-    selectedAssetFolderId = node.isAssetsFolder ? node.folderId : null;
   }
 
-  NavigationNode addAssetsFolder({
-    required String folderId,
-    String title = 'Assets',
+  void _insert(
+    NavigationNode node,
+    NavigationNode? reference, {
     PagePlacement placement = PagePlacement.below,
   }) {
-    final folder = NavigationNode.assetsFolder(
-      title: title,
-      folderId: folderId,
-    );
-    final reference = selectedNode ?? _selectedNode();
     if (reference == null) {
-      groups.add(folder);
-    } else if (reference.isGroup) {
-      reference.children.add(folder);
-    } else if (reference.isPage && placement == .child) {
-      reference.children.add(folder);
+      groups.add(node);
+    } else if (reference.isFolder) {
+      reference.children.add(node);
       reference.isExpanded = true;
     } else {
       final siblings = _siblingsOf(reference);
-      final index = siblings.indexOf(reference);
-      siblings.insert(index + 1, folder);
+      siblings.insert(
+        siblings.indexOf(reference) +
+            (placement == PagePlacement.above ? 0 : 1),
+        node,
+      );
     }
-    selectNode(folder);
-    return folder;
+    selectNode(node);
   }
 
   NavigationNode? renamePage(String pageId, String title) {
     final page = _findNode((node) => node.pageId == pageId);
-    return page == null || page.isGroup ? null : renameNode(page, title);
+    return page == null || page.isFolder ? null : renameNode(page, title);
   }
 
   NavigationNode? renameNode(NavigationNode node, String title) {
@@ -118,22 +107,18 @@ class PagesNavigationVM {
     final removedSelectionIds = <String>{};
     _collectSelectionIds(node, removedSelectionIds);
     siblings.removeAt(index);
-    if (selectedNode == node ||
-        removedSelectionIds.contains(selectedPageId) ||
-        removedSelectionIds.contains(selectedAssetFolderId)) {
+    if ((selectedNode != null && _containsNode(node, selectedNode!)) ||
+        removedSelectionIds.contains(selectedPageId)) {
       final selectedExistingNode = selectedPageId == null
           ? null
           : _findNode((candidate) => candidate.pageId == selectedPageId);
       selectedNode =
           selectedExistingNode ??
           _selectableNear(siblings, index) ??
-          _findNode(
-            (candidate) => candidate.isPage || candidate.isAssetsFolder,
-          );
+          _findNode((candidate) => candidate.isPage);
       selectedPageId = selectedNode?.isPage == true
           ? selectedNode?.pageId
           : null;
-      selectedAssetFolderId = selectedNode?.folderId;
     }
     return node;
   }
@@ -150,7 +135,7 @@ class PagesNavigationVM {
     if (duplicate.isPage) {
       selectedPageId = duplicate.pageId;
     }
-    selectedAssetFolderId = duplicate.folderId;
+
     return duplicate;
   }
 
@@ -178,19 +163,7 @@ class PagesNavigationVM {
         _siblingsContaining(target) == null) {
       return false;
     }
-    if (source.isGroup) {
-      return target.isGroup && !into && !_containsNode(source, target);
-    }
-    if (!source.isPage) {
-      return false;
-    }
-    if (target.isGroup) {
-      return true;
-    }
-    if (!target.isPage) {
-      return false;
-    }
-    return !_containsNode(source, target);
+    return (!into || target.isFolder) && !_containsNode(source, target);
   }
 
   bool moveNode(
@@ -222,7 +195,7 @@ class PagesNavigationVM {
       _siblingsOf(source).remove(source);
     }
     final index = into
-        ? (target.isGroup && before ? 0 : destination.length)
+        ? (target.isFolder && before ? 0 : destination.length)
         : destination.indexOf(target) + (before ? 0 : 1);
     destination.insertAll(index, roots);
     if (into) target.isExpanded = true;
@@ -231,51 +204,16 @@ class PagesNavigationVM {
 
   NavigationNode? pasteNode(NavigationNode node) {
     final duplicate = _copyNode(node);
-    final selected = selectedNode;
-    if (duplicate.isGroup) {
-      if (selected == null) {
-        groups.add(duplicate);
-      } else {
-        final siblings = _siblingsOf(selected);
-        siblings.insert(siblings.indexOf(selected) + 1, duplicate);
-      }
-    } else if (selected?.isGroup == true) {
-      selected!.children.add(duplicate);
-      selected.isExpanded = true;
-    } else if (selected == null) {
-      groups.add(duplicate);
-    } else {
-      final siblings = _siblingsOf(selected);
-      siblings.insert(siblings.indexOf(selected) + 1, duplicate);
-    }
-    selectedNode = duplicate;
-    selectedPageId = duplicate.isPage ? duplicate.pageId : selectedPageId;
-    selectedAssetFolderId = duplicate.folderId;
+    _insert(duplicate, selectedNode);
     return duplicate;
   }
 
   NavigationNode _copyNode(NavigationNode source) {
-    final copy = source.isGroup
-        ? NavigationNode.group(title: source.title)
-        : source.isPage
-        ? NavigationNode.page(title: source.title, pageId: const Uuid().v4())
-        : NavigationNode.assetsFolder(
-            title: source.title,
-            folderId: const Uuid().v4(),
-          );
+    final copy = source.isFolder
+        ? NavigationNode.folder(title: source.title)
+        : NavigationNode.page(title: source.title, pageId: const Uuid().v4());
     copy.isExpanded = source.isExpanded;
-    copy.assetLayout = source.assetLayout;
-    copy.assets.addAll(
-      source.assets.map(
-        (asset) => BookletAsset(
-          id: const Uuid().v4(),
-          name: asset.name,
-          path: asset.path,
-          embedCode: asset.embedCode,
-        ),
-      ),
-    );
-    copy.children.addAll(source.children.map(_copyNode));
+    if (source.isFolder) copy.children.addAll(source.children.map(_copyNode));
     return copy;
   }
 
@@ -297,10 +235,7 @@ class PagesNavigationVM {
     if (pageId != null) {
       selectionIds.add(pageId);
     }
-    final folderId = node.folderId;
-    if (folderId != null) {
-      selectionIds.add(folderId);
-    }
+
     for (final child in node.children) {
       _collectSelectionIds(child, selectionIds);
     }
@@ -334,7 +269,7 @@ class PagesNavigationVM {
   }
 
   NavigationNode? _firstSelectableIn(NavigationNode node) {
-    if (node.isPage || node.isAssetsFolder) {
+    if (node.isPage) {
       return node;
     }
     for (final child in node.children) {
@@ -354,34 +289,32 @@ class PagesNavigationVM {
   }) {
     final page = NavigationNode.page(title: title, pageId: pageId);
     final reference = referencePageId == null
-        ? selectedNode ?? _selectedNode()
+        ? selectedNode
         : _findNode((node) => node.pageId == referencePageId);
 
-    if (reference == null) {
-      groups.add(page);
-    } else if (reference.isGroup) {
-      reference.children.add(page);
-    } else if (placement == PagePlacement.child && reference.isPage) {
-      reference.children.add(page);
-      reference.isExpanded = true;
-    } else {
-      final siblings = _siblingsOf(reference);
-      final index = siblings.indexOf(reference);
-      siblings.insert(
-        placement == PagePlacement.above ? index : index + 1,
-        page,
-      );
-    }
-
-    selectedPageId = pageId;
-    selectedNode = page;
-    selectedAssetFolderId = null;
+    _insert(page, reference, placement: placement);
     return page;
   }
 
-  NavigationNode? _selectedNode() {
-    final pageId = selectedPageId;
-    return pageId == null ? null : _findNode((node) => node.pageId == pageId);
+  Iterable<NavigationNode> _folders(Iterable<NavigationNode> nodes) sync* {
+    for (final node in nodes) {
+      if (node.isFolder) {
+        yield node;
+        yield* _folders(node.children);
+      }
+    }
+  }
+
+  bool get hasExpandableFolders =>
+      groups.any((node) => node.children.isNotEmpty);
+
+  bool get hasOpenFolders =>
+      groups.any((node) => node.children.isNotEmpty && node.isExpanded);
+
+  void setFoldersExpanded(bool expanded) {
+    for (final folder in _folders(groups)) {
+      folder.isExpanded = expanded;
+    }
   }
 
   NavigationNode? _findNode(bool Function(NavigationNode node) test) {

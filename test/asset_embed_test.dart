@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:booklet/ui/detail/assets_viewer/assets_viewer.dart';
@@ -7,17 +8,16 @@ import 'package:booklet/application/asset_manager_controller.dart';
 import 'package:booklet/business/booklet_asset.dart';
 import 'package:booklet/storage/booklet_file.dart';
 import 'package:booklet/ui/components/media/asset_embed.dart';
-import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
     'Embed input explains provider displays and validates pasted code',
     (tester) async {
-      final folder = NavigationNode.assetsFolder(
-        title: 'Assets',
-        folderId: 'embed-ui',
-      );
+      final folder = AssetCollection(title: 'Assets', folderId: 'embed-ui');
       final controller = AssetManagerController()..selectFolder(folder, null);
       addTearDown(controller.dispose);
       await tester.pumpWidget(
@@ -82,10 +82,7 @@ void main() {
   test('embed code survives rename, save, reopen, and JSON', () async {
     final temp = await Directory.systemTemp.createTemp('embed_assets');
     addTearDown(() => temp.delete(recursive: true));
-    final folder = NavigationNode.assetsFolder(
-      title: 'Assets',
-      folderId: 'embeds',
-    );
+    final folder = AssetCollection(title: 'Assets', folderId: 'embeds');
     final controller = AssetManagerController()..selectFolder(folder, null);
     addTearDown(controller.dispose);
     const code =
@@ -99,14 +96,12 @@ void main() {
       BookletAsset.fromJson(folder.assets.single.toJson()).embedCode,
       code,
     );
-    await BookletFile.saveManifest(
-      packagePath: temp.path,
-      groups: [NavigationNode.group(title: 'Group')..children.add(folder)],
-      selectedPageId: null,
+    await BookletFile.persistAssets(temp.path, folder);
+    final index = jsonDecode(
+      await File('${temp.path}/assets/${folder.folderId}/index.json')
+          .readAsString(),
     );
-    final loaded = await BookletFile.loadManifestAtPath(temp.path);
-    final asset = loaded.groups.single.children.single.assets.single;
-    expect(asset.embedCode, code);
-    expect(asset.path, 'https://maps.example.com/embed');
+    expect(index.single['embedCode'], code);
+    expect(index.single['url'], 'https://maps.example.com/embed');
   });
 }

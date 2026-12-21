@@ -1,37 +1,24 @@
+import 'package:booklet/ui/sidebar/pages_navigation/folder_icon.dart';
 import 'package:flutter/material.dart';
 
 class NavigationAddMenu extends StatelessWidget {
   const NavigationAddMenu({
     super.key,
-    required this.onCreateGroup,
+    required this.onCreateFolder,
     required this.onAddPageBelow,
-    required this.onAddChildPage,
-    required this.onAddAssetsFolderBelow,
-    required this.onAddAssetsFolderInside,
-    required this.canAddChildPage,
     required this.onChanged,
   });
 
-  final VoidCallback onCreateGroup;
+  final VoidCallback onCreateFolder;
   final VoidCallback onAddPageBelow;
-  final VoidCallback onAddChildPage;
-  final VoidCallback onAddAssetsFolderBelow;
-  final VoidCallback onAddAssetsFolderInside;
-  final bool canAddChildPage;
   final VoidCallback onChanged;
 
   void _runAction(NavigationAddAction action) {
     switch (action) {
-      case NavigationAddAction.createGroup:
-        onCreateGroup();
+      case NavigationAddAction.createFolder:
+        onCreateFolder();
       case NavigationAddAction.addBelow:
         onAddPageBelow();
-      case NavigationAddAction.addChild:
-        onAddChildPage();
-      case NavigationAddAction.addAssetsFolderBelow:
-        onAddAssetsFolderBelow();
-      case NavigationAddAction.addAssetsFolderInside:
-        onAddAssetsFolderInside();
     }
     onChanged();
   }
@@ -43,48 +30,22 @@ class NavigationAddMenu extends StatelessWidget {
       icon: const Icon(Icons.add, size: 20),
       onSelected: _runAction,
       itemBuilder: (context) => [
-        // PopupMenuItem(
-        //   value: NavigationAddAction.createGroup,
-        //   child: ListTile(
-        //     leading: Icon(Icons.view_list_outlined),
-        //     title: Text('Create group'),
-        //     contentPadding: EdgeInsets.zero,
-        //   ),
-        // ),
         PopupMenuItem(
           value: NavigationAddAction.addBelow,
           child: ListTile(
             leading: Icon(Icons.note_add_outlined),
-            title: Text('Add page below'),
+            title: Text('New page'),
             contentPadding: EdgeInsets.zero,
           ),
         ),
         PopupMenuItem(
-          value: NavigationAddAction.addChild,
-          enabled: canAddChildPage,
+          value: NavigationAddAction.createFolder,
           child: ListTile(
-            leading: Icon(Icons.account_tree_outlined),
-            title: Text('Add child page'),
+            leading: const FolderIcon(create: true),
+            title: Text('New folder'),
             contentPadding: EdgeInsets.zero,
           ),
         ),
-        // PopupMenuItem(
-        //   value: NavigationAddAction.addAssetsFolderBelow,
-        //   child: ListTile(
-        //     leading: Icon(Icons.create_new_folder_outlined),
-        //     title: Text('Add assets folder below'),
-        //     contentPadding: EdgeInsets.zero,
-        //   ),
-        // ),
-        // PopupMenuItem(
-        //   value: NavigationAddAction.addAssetsFolderInside,
-        //   enabled: canAddChildPage,
-        //   child: ListTile(
-        //     leading: Icon(Icons.create_new_folder_outlined),
-        //     title: Text('Add assets folder inside'),
-        //     contentPadding: EdgeInsets.zero,
-        //   ),
-        // ),
       ],
     );
   }
@@ -187,12 +148,6 @@ class NavigationMoreMenu extends StatelessWidget {
   }
 }
 
-enum NavigationAddAction {
-  createGroup,
-  addBelow,
-  addChild,
-  addAssetsFolderBelow,
-  addAssetsFolderInside,
-}
+enum NavigationAddAction { createFolder, addBelow }
 
 enum NavigationMoreAction { duplicate, copy, paste, rename, delete }

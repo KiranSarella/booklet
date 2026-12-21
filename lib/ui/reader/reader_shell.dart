@@ -1,3 +1,4 @@
+import 'package:booklet/ui/sidebar/pages_navigation/folder_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:booklet/application/app.dart';
 import 'package:booklet/ui/reader/reader_page_view.dart';
@@ -165,7 +166,7 @@ class _ReaderShellState extends State<ReaderShell> {
                   ),
                 Expanded(
                   child: ListTile(
-                    leading: Icon(node.icon),
+                    leading: node.isFolder ? const FolderIcon() : null,
                     title: Text(node.title),
                     selected:
                         node.isPage &&

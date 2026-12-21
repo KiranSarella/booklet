@@ -1,3 +1,4 @@
+import 'package:booklet/ui/sidebar/pages_navigation/folder_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,11 +22,8 @@ class PagesNavigationView extends StatefulWidget {
     required this.width,
     required this.isReadOnly,
     required this.onPageSelected,
-    required this.onCreateGroup,
+    required this.onCreateFolder,
     required this.onAddPageBelow,
-    required this.onAddChildPage,
-    required this.onAddAssetsFolderInside,
-    required this.onAddAssetsFolderBelow,
     required this.onRenameNode,
     required this.onDeleteNode,
     required this.onDuplicateNode,
@@ -55,11 +53,8 @@ class PagesNavigationView extends StatefulWidget {
   final double width;
   final bool isReadOnly;
   final ValueChanged<NavigationNode> onPageSelected;
-  final VoidCallback onCreateGroup;
+  final VoidCallback onCreateFolder;
   final VoidCallback onAddPageBelow;
-  final VoidCallback onAddChildPage;
-  final VoidCallback onAddAssetsFolderBelow;
-  final VoidCallback onAddAssetsFolderInside;
   final ValueChanged<String> onRenameNode;
   final VoidCallback onDeleteNode;
   final VoidCallback onDuplicateNode;
@@ -95,7 +90,7 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
   Iterable<NavigationNode> _visiblePages(Iterable<NavigationNode> nodes) sync* {
     for (final node in nodes) {
       if (node.isPage) yield node;
-      if (node.isGroup || node.isExpanded) {
+      if (node.isFolder && node.isExpanded) {
         yield* _visiblePages(node.children);
       }
     }
@@ -169,6 +164,7 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
       _rangeEnd = null;
       _range = {};
       _editingNode = null;
+      if (node.isFolder) node.isExpanded = !node.isExpanded;
     });
     widget.onPageSelected(node);
   }
@@ -228,6 +224,7 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
     final selectedPagePath = widget.controller.selectedPagePath;
     final selectedPages = _selectedPages;
     final hasRange = selectedPages.length > 1;
+    final collapse = widget.controller.hasOpenFolders;
     return Container(
       width: widget.width,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -241,13 +238,11 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
               children: [
                 if (!widget.isReadOnly) ...[
                   NavigationAddMenu(
-                    onCreateGroup: widget.onCreateGroup,
+                    onCreateFolder: () {
+                      widget.onCreateFolder();
+                      _startEditing();
+                    },
                     onAddPageBelow: widget.onAddPageBelow,
-                    onAddChildPage: widget.onAddChildPage,
-                    onAddAssetsFolderBelow: widget.onAddAssetsFolderBelow,
-                    onAddAssetsFolderInside: widget.onAddAssetsFolderInside,
-                    canAddChildPage:
-                        widget.controller.selectedNode?.isAssetsFolder != true,
                     onChanged: widget.onChanged,
                   ),
                   NavigationMoreMenu(
@@ -272,6 +267,23 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
                     onChanged: widget.onChanged,
                   ),
                 ],
+                IconButton(
+                  tooltip: collapse
+                      ? 'Collapse all folders'
+                      : 'Expand all folders',
+                  icon: Icon(
+                    collapse ? Icons.unfold_less : Icons.unfold_more,
+                    size: 20,
+                  ),
+                  onPressed: widget.controller.hasExpandableFolders
+                      ? () => setState(() {
+                          widget.controller.setFoldersExpanded(!collapse);
+                          _range = {};
+                          _rangeAnchor = null;
+                          _rangeEnd = null;
+                        })
+                      : null,
+                ),
                 if (widget.onSearch != null)
                   IconButton(
                     tooltip: 'Search booklet (Ctrl/Cmd+Shift+F)',
@@ -288,10 +300,10 @@ class _PagesNavigationViewState extends State<PagesNavigationView> {
                 ListView(
                   padding: const EdgeInsets.symmetric(vertical: 5),
                   children: [
-                    for (final group in widget.controller.groups)
+                    for (final root in widget.controller.groups)
                       _NavigationBranch(
-                        key: ValueKey<NavigationNode>(group),
-                        node: group,
+                        key: ValueKey<NavigationNode>(root),
+                        node: root,
                         depth: 0,
                         isReadOnly: widget.isReadOnly,
                         selectedPagePath: selectedPagePath,
@@ -382,7 +394,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
         if (mounted) Scrollable.ensureVisible(context);
       });
     }
-    if (!_isEditing && oldWidget.node.title != widget.node.title) {
+    if (!_isEditing && _titleController.text != widget.node.title) {
       _titleController.text = widget.node.title;
     }
     if (_isEditing && oldWidget.editingNode != widget.editingNode) {
@@ -450,22 +462,12 @@ class _NavigationBranchState extends State<_NavigationBranch> {
 
   _NavigationDropZone? _dropZoneFor(DragTargetDetails<NavigationNode> details) {
     final position = _dropPosition(details);
-    if (widget.node.isGroup && details.data.isGroup) {
-      return position < 0.5
-          ? _NavigationDropZone.before
-          : _NavigationDropZone.after;
-    }
-    if (widget.node.isGroup && details.data.isPage) {
-      if (position < 0.25) return _NavigationDropZone.before;
-      if (position > 0.75) return _NavigationDropZone.after;
+    if (widget.node.isFolder && position >= 0.25 && position <= 0.75) {
       return _NavigationDropZone.into;
     }
-    if (widget.node.isPage && details.data.isPage) {
-      if (position < 0.3) return _NavigationDropZone.before;
-      if (position > 0.7) return _NavigationDropZone.after;
-      return _NavigationDropZone.into;
-    }
-    return null;
+    return position < 0.5
+        ? _NavigationDropZone.before
+        : _NavigationDropZone.after;
   }
 
   bool _isDropInto(NavigationNode source, _NavigationDropZone zone) =>
@@ -520,7 +522,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
     if (isDesktop) {
       return Draggable<NavigationNode>(
         data: node,
-        maxSimultaneousDrags: node.isGroup || node.isPage ? 1 : 0,
+        maxSimultaneousDrags: 1,
         dragAnchorStrategy: pointerDragAnchorStrategy,
         onDragStarted: () => _setDragging(true),
         onDragEnd: (_) => _setDragging(false),
@@ -531,7 +533,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
     return LongPressDraggable<NavigationNode>(
       data: node,
       delay: const Duration(milliseconds: 250),
-      maxSimultaneousDrags: node.isGroup || node.isPage ? 1 : 0,
+      maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: () => _setDragging(true),
       onDragEnd: (_) => _setDragging(false),
@@ -544,7 +546,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
   Widget build(BuildContext context) {
     final node = widget.node;
     final hasChildren = node.children.isNotEmpty;
-    final canExpand = !node.isGroup && hasChildren;
+    final canExpand = node.isFolder && hasChildren;
     final isSelected =
         widget.selectedPages.contains(node) || widget.selectedNode == node;
     final isInSelectedPagePath = widget.selectedPagePath.contains(node);
@@ -555,10 +557,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
     final pathTint = isInSelectedPagePath ? selectedPathColor : null;
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: node.isGroup ? 8 : 0,
-        bottom: node.isGroup ? 10 : 0,
-      ),
+      padding: EdgeInsets.symmetric(vertical: 1),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -609,7 +608,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                         Row(
                           children: [
                             SizedBox(
-                              width: node.isGroup ? 0 : 20,
+                              width: 20,
                               child: canExpand
                                   ? IconButton(
                                       padding: EdgeInsets.zero,
@@ -633,17 +632,10 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                   : null,
                             ),
 
-                            SizedBox(
-                              width: node.isGroup ? 0 : 15,
-                              child: node.isGroup
-                                  ? null
-                                  : Icon(
-                                      node.icon,
-                                      size: 16,
-                                      color: pathTint ?? Colors.grey,
-                                    ),
-                            ),
-                            const SizedBox(width: 8),
+                            if (node.isFolder) ...[
+                              const FolderIcon(size: 16),
+                              const SizedBox(width: 8),
+                            ],
                             Expanded(
                               child: _isEditing
                                   ? TextField(
@@ -651,6 +643,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                       focusNode: _titleFocusNode,
                                       autofocus: true,
                                       onSubmitted: (_) => _submitTitle(),
+                                      onTapOutside: (_) => _submitTitle(),
                                       decoration: const InputDecoration(
                                         isDense: true,
                                         border: InputBorder.none,
@@ -668,13 +661,11 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: isInSelectedPagePath
-                                            ? (node.isGroup
+                                            ? (node.isFolder
                                                   ? FontWeight.w800
                                                   : FontWeight.w700)
-                                            : node.isGroup
+                                            : node.isFolder
                                             ? FontWeight.w700
-                                            : node.isAssetsFolder
-                                            ? FontWeight.w400
                                             : FontWeight.w500,
                                         color:
                                             pathTint ?? colorScheme.onSurface,
@@ -706,7 +697,7 @@ class _NavigationBranchState extends State<_NavigationBranch> {
               ),
             ),
           ),
-          if (node.isGroup || node.isExpanded)
+          if (node.isFolder && node.isExpanded)
             for (final child in node.children)
               _NavigationBranch(
                 key: ValueKey<NavigationNode>(child),

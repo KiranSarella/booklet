@@ -1,6 +1,5 @@
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:booklet/business/booklet_asset.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_vm.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_view.dart';
@@ -15,13 +14,16 @@ void main() {
     ) async {
       final navigation = PagesNavigationVM();
       Set<NavigationNode>? copiedPages;
-      final sourceGroup = navigation.addGroup(title: 'Source group');
+      final sourceGroup = navigation.addFolder(title: 'Source group');
       final sourcePage = NavigationNode.page(
         title: 'Source page',
         pageId: 'source-page',
       );
       sourceGroup.children.add(sourcePage);
-      final targetGroup = navigation.addGroup(title: 'Target group');
+      final targetGroup = navigation.addFolder(
+        title: 'Target group',
+        atRoot: true,
+      );
       final targetPage = NavigationNode.page(
         title: 'Existing page',
         pageId: 'existing-page',
@@ -37,13 +39,16 @@ void main() {
               child: PagesNavigationView(
                 controller: navigation,
                 width: 300,
+                onSearch: () {},
                 onPageSelected: navigation.selectNode,
-                onCreateGroup: () {},
-                onAddPageBelow: () {},
-                onAddChildPage: () {},
+                onCreateFolder: () => navigation.addFolder(),
+                onAddPageBelow: () => navigation.addPage(
+                  pageId: 'new',
+                  title: 'New sibling page',
+                ),
+
                 isReadOnly: false,
-                onAddAssetsFolderInside: () {},
-                onAddAssetsFolderBelow: () {},
+
                 onRenameNode: (_) {},
                 onDeleteNode: () {},
                 onDuplicateNode: () {},
@@ -61,6 +66,7 @@ void main() {
         ),
       );
 
+      expect(find.byIcon(Icons.notes), findsNothing);
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('Source page')),
         kind: PointerDeviceKind.mouse,
@@ -72,7 +78,7 @@ void main() {
 
       expect(sourceGroup.children, isEmpty);
       expect(targetGroup.children, [targetPage, sourcePage]);
-      expect(navigation.groups.every((node) => node.isGroup), isTrue);
+      expect(navigation.groups.every((node) => node.isFolder), isTrue);
 
       final sourceRow = find.ancestor(
         of: find.text('Source page'),
@@ -105,13 +111,52 @@ void main() {
       await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
       expect(copiedPages, {targetPage, sourcePage});
+      await tester.tap(find.text('Target group'));
+      await tester.pumpAndSettle();
+      expect(find.text('Existing page'), findsNothing);
+      await tester.tap(find.text('Target group'));
+      await tester.pumpAndSettle();
+      expect(find.text('Existing page'), findsOneWidget);
+      expect(find.byTooltip('Select document root'), findsNothing);
+      final collapse = find.byTooltip('Collapse all folders');
+      expect(
+        tester.getCenter(collapse).dx,
+        lessThan(tester.getCenter(find.byIcon(Icons.search)).dx),
+      );
+      await tester.tap(collapse);
+      await tester.pumpAndSettle();
+      expect(find.text('Existing page'), findsNothing);
+      await tester.tap(find.byTooltip('Expand all folders'));
+      await tester.pumpAndSettle();
+      expect(navigation.selectedPageId, targetPage.pageId);
+      await tester.tap(find.byTooltip('Add to navigation'));
+      await tester.pumpAndSettle();
+      expect(find.text('New folder'), findsOneWidget);
+      expect(find.text('Add child page'), findsNothing);
+      await tester.tap(find.text('New page'));
+      await tester.pumpAndSettle();
+      expect(targetGroup.children.last.pageId, 'new');
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    test('expand and collapse reach hidden nested folders without changing selection', () {
+      final vm = PagesNavigationVM();
+      final root = vm.addFolder();
+      final nested = vm.addFolder();
+      final page = vm.addPage(pageId: 'leaf', title: 'Leaf');
+      root.isExpanded = false;
+      expect(vm.hasOpenFolders, isFalse);
+      for (final expanded in [true, false, true]) {
+        vm.setFoldersExpanded(expanded);
+        expect(root.isExpanded, expanded);
+        expect(nested.isExpanded, expanded);
+        expect(vm.selectedNode, same(page));
+      }
+    });
 
     test('tracks the selected page path through collapsed ancestors', () {
       final navigation = PagesNavigationVM();
-      final group = navigation.addGroup();
-      final parent = NavigationNode.page(title: 'Parent', pageId: 'parent')
-        ..isExpanded = false;
+      final group = navigation.addFolder();
+      final parent = NavigationNode.folder(title: 'Parent')..isExpanded = false;
       final child = NavigationNode.page(title: 'Child', pageId: 'child');
       final sibling = NavigationNode.page(title: 'Sibling', pageId: 'sibling');
       group.children.addAll([parent, sibling]);
@@ -132,7 +177,7 @@ void main() {
 
     test('renames a selected group', () {
       final navigation = PagesNavigationVM();
-      final group = navigation.addGroup(title: 'Old group');
+      final group = navigation.addFolder(title: 'Old group');
       navigation.selectNode(group);
 
       final renamed = navigation.renameNode(group, 'New group');
@@ -143,13 +188,16 @@ void main() {
 
     test('deletes a selected group and selects a surviving page', () {
       final navigation = PagesNavigationVM();
-      final removedGroup = navigation.addGroup(title: 'Group to delete');
+      final removedGroup = navigation.addFolder(title: 'Group to delete');
       final removedPage = NavigationNode.page(
         title: 'Page to delete',
         pageId: 'removed-page',
       );
       removedGroup.children.add(removedPage);
-      final remainingGroup = navigation.addGroup(title: 'Remaining group');
+      final remainingGroup = navigation.addFolder(
+        title: 'Remaining group',
+        atRoot: true,
+      );
       final remainingPage = NavigationNode.page(
         title: 'Remaining page',
         pageId: 'remaining-page',
@@ -166,42 +214,19 @@ void main() {
       expect(navigation.selectedPageId, remainingPage.pageId);
     });
 
-    test('duplicates a subtree with fresh page, folder, and asset IDs', () {
-      final navigation = PagesNavigationVM();
-      final group = navigation.addGroup(title: 'Research');
-      final page = NavigationNode.page(title: 'Notes', pageId: 'page-original');
-      final folder = NavigationNode.assetsFolder(
-        title: 'Sources',
-        folderId: 'folder-original',
-      );
-      folder.assets.add(
-        const BookletAsset(
-          id: 'asset-original',
-          name: 'paper.pdf',
-          path: 'assets/folder-original/asset-original.pdf',
-        ),
-      );
-      page.children.add(folder);
-      group.children.add(page);
-      navigation.selectNode(group);
-
-      final duplicate = navigation.duplicateNode(group)!;
-      final copiedPage = duplicate.children.single;
-      final copiedFolder = copiedPage.children.single;
-
-      expect(duplicate.title, group.title);
-      expect(copiedPage.title, page.title);
-      expect(copiedPage.pageId, isNot(page.pageId));
-      expect(copiedFolder.folderId, isNot(folder.folderId));
-      expect(copiedFolder.assets.single.id, isNot(folder.assets.single.id));
-      expect(copiedFolder.assets.single.name, 'paper.pdf');
-      expect(navigation.groups, [group, duplicate]);
-      expect(navigation.selectedNode, same(duplicate));
+    test('duplicates a folder subtree with fresh page IDs', () {
+      final vm = PagesNavigationVM();
+      final folder = vm.addFolder();
+      final nested = vm.addFolder();
+      final page = vm.addPage(pageId: 'id', title: 'Title');
+      final copy = vm.duplicateNode(folder)!;
+      expect(copy.children.single, isNot(same(nested)));
+      expect(copy.children.single.children.single.pageId, isNot(page.pageId));
     });
 
     test('pastes a page at the end of the selected group', () {
       final navigation = PagesNavigationVM();
-      final group = navigation.addGroup(title: 'Research');
+      final group = navigation.addFolder(title: 'Research');
       final existingPage = NavigationNode.page(
         title: 'Existing page',
         pageId: 'existing-page',
@@ -216,19 +241,19 @@ void main() {
       final pasted = navigation.pasteNode(copiedPage)!;
 
       expect(navigation.groups, [group]);
-      expect(navigation.groups.every((node) => node.isGroup), isTrue);
+      expect(navigation.groups.every((node) => node.isFolder), isTrue);
       expect(group.children, [existingPage, pasted]);
       expect(pasted.isPage, isTrue);
       expect(pasted.pageId, isNot(copiedPage.pageId));
       expect(navigation.selectedNode, same(pasted));
     });
 
-    test('wraps legacy root pages in a group when loading navigation', () {
+    test('preserves loose root pages when loading navigation', () {
       final loosePage = NavigationNode.page(
         title: 'Legacy page',
         pageId: 'legacy-page',
       );
-      final existingGroup = NavigationNode.group(title: 'Existing group');
+      final existingGroup = NavigationNode.folder(title: 'Existing group');
       final navigation = PagesNavigationVM();
 
       navigation.replaceGroups([
@@ -237,15 +262,14 @@ void main() {
       ], selectedPageId: loosePage.pageId);
 
       expect(navigation.groups, hasLength(2));
-      expect(navigation.groups.every((node) => node.isGroup), isTrue);
-      expect(navigation.groups.first.children, [loosePage]);
+      expect(navigation.groups, [loosePage, existingGroup]);
       expect(navigation.selectedNode, same(loosePage));
     });
 
     test('reorders groups and moves pages between groups', () {
       final navigation = PagesNavigationVM();
-      final firstGroup = navigation.addGroup(title: 'First');
-      final secondGroup = navigation.addGroup(title: 'Second');
+      final firstGroup = navigation.addFolder(title: 'First');
+      final secondGroup = navigation.addFolder(title: 'Second', atRoot: true);
       final page = NavigationNode.page(title: 'Page', pageId: 'page');
       firstGroup.children.add(page);
 
@@ -257,13 +281,13 @@ void main() {
       expect(navigation.moveNode(page, secondGroup, into: true), isTrue);
       expect(firstGroup.children, isEmpty);
       expect(secondGroup.children, [page]);
-      expect(navigation.groups.every((node) => node.isGroup), isTrue);
+      expect(navigation.groups.every((node) => node.isFolder), isTrue);
     });
 
     test('moves pages to a new level and rejects descendant cycles', () {
       final navigation = PagesNavigationVM();
-      final group = navigation.addGroup(title: 'Group');
-      final parent = NavigationNode.page(title: 'Parent', pageId: 'parent');
+      final group = navigation.addFolder(title: 'Group');
+      final parent = NavigationNode.folder(title: 'Parent');
       final child = NavigationNode.page(title: 'Child', pageId: 'child');
       final sibling = NavigationNode.page(title: 'Sibling', pageId: 'sibling');
       parent.children.add(child);
@@ -277,9 +301,9 @@ void main() {
 
     test('moves selected subtrees in sidebar order without splitting them', () {
       final navigation = PagesNavigationVM();
-      final source = navigation.addGroup(title: 'Source');
-      final target = navigation.addGroup(title: 'Target');
-      final parent = NavigationNode.page(title: 'Parent', pageId: 'parent');
+      final source = navigation.addFolder(title: 'Source');
+      final target = navigation.addFolder(title: 'Target', atRoot: true);
+      final parent = NavigationNode.folder(title: 'Parent');
       final child = NavigationNode.page(title: 'Child', pageId: 'child');
       final sibling = NavigationNode.page(title: 'Sibling', pageId: 'sibling');
       final anchor = NavigationNode.page(title: 'Anchor', pageId: 'anchor');
@@ -297,56 +321,15 @@ void main() {
       expect(parent.children, [child]);
     });
 
-    test('adds an asset folder under a selected page and keeps it a leaf', () {
-      final navigation = PagesNavigationVM();
-      final group = navigation.addGroup(title: 'Group');
-      final page = navigation.addPage(
-        pageId: 'parent-page',
-        title: 'Parent page',
-      );
-      navigation.selectNode(page);
-
-      final folder = navigation.addAssetsFolder(folderId: 'folder-1');
-      final siblingPage = navigation.addPage(
-        pageId: 'sibling-page',
-        title: 'Sibling page',
-        placement: PagePlacement.child,
-      );
-
-      expect(group.children, [page]);
-      expect(page.children, [folder, siblingPage]);
-      expect(folder.children, isEmpty);
-      expect(navigation.selectedNode, same(siblingPage));
-      expect(navigation.selectedAssetFolderId, isNull);
-    });
-
-    test('round-trips asset folders and ignores serialized child nodes', () {
-      final folder =
-          NavigationNode.assetsFolder(
-              title: 'Reference files',
-              folderId: 'folder-1',
-            )
-            ..assets.add(
-              const BookletAsset(
-                id: 'asset-1',
-                name: 'diagram.png',
-                path: 'assets/folder-1/asset-1.png',
-              ),
-            );
-      final json = folder.toJson()
-        ..['children'] = [
-          NavigationNode.page(
-            title: 'Invalid child',
-            pageId: 'child-page',
-          ).toJson(),
-        ];
-
-      final restored = NavigationNode.fromJson(json);
-
-      expect(restored.isAssetsFolder, isTrue);
-      expect(restored.folderId, 'folder-1');
-      expect(restored.assets.single.name, 'diagram.png');
-      expect(restored.children, isEmpty);
+    test('pages are leaves and new items beside a page stay siblings', () {
+      final vm = PagesNavigationVM();
+      final folder = vm.addFolder();
+      final page = vm.addPage(pageId: 'a', title: 'A');
+      final nested = vm.addFolder();
+      expect(folder.children, [page, nested]);
+      expect(vm.moveNode(nested, page, into: true), isFalse);
+      expect(() => page.children.add(nested), throwsUnsupportedError);
+      expect(vm.moveNode(folder, nested, into: true), isFalse);
     });
   });
 }

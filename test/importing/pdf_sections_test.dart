@@ -160,7 +160,7 @@ void main() {
       expect(vm.loadedPages.length, 3);
       expect(vm.loadedPages.any((p) => p.id == original), isTrue);
       final group = vm.navigation.groups.last;
-      expect(group.isGroup, isTrue);
+      expect(group.isFolder, isTrue);
       expect(group.title, 'Book');
       expect(group.children.map((n) => n.title), ['Chapter 1', 'Chapter 2']);
       expect(vm.selectedPage!.id, group.children.first.pageId);

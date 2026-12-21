@@ -113,7 +113,7 @@ void main() {
           await BookletFile.saveManifest(
             packagePath: package,
             groups: [
-              NavigationNode.group(title: 'Chapter')
+              NavigationNode.folder(title: 'Chapter')
                 ..children.addAll([
                   NavigationNode.page(title: 'First page', pageId: 'one'),
                   NavigationNode.page(title: 'Second page', pageId: 'two'),

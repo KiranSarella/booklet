@@ -65,7 +65,7 @@ void main() {
     await BookletFile.saveManifest(
       packagePath: package,
       groups: [
-        NavigationNode.group(title: 'Group')
+        NavigationNode.folder(title: 'Group')
           ..children.add(
             NavigationNode.page(title: page.title, pageId: page.id),
           ),
@@ -173,7 +173,7 @@ void main() {
     await BookletFile.saveManifest(
       packagePath: directory.path,
       groups: [
-        NavigationNode.group(title: 'Group')
+        NavigationNode.folder(title: 'Group')
           ..children.add(NavigationNode.page(title: 'Page', pageId: 'page')),
       ],
       selectedPageId: 'page',
@@ -334,7 +334,7 @@ void main() {
     );
     expect(restoredImage.mediaPath, originalPath);
     expect(await File(restoredImage.mediaPath!).exists(), isTrue);
-    final navigation = PagesNavigationVM()..addGroup(title: 'Copy');
+    final navigation = PagesNavigationVM()..addFolder(title: 'Copy');
     final copiedNode = navigation.pasteNode(node)!;
     final copyPath = '${directory.path}/copy';
     SharedPreferences.setMockInitialValues({});
@@ -344,7 +344,6 @@ void main() {
       sourceNode: node,
       copiedNode: copiedNode,
       bundle: bundle,
-      useAbsoluteAssetPaths: false,
     );
     final copiedPage = await BookletFile.loadPage(
       copyPath,

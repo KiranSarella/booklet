@@ -34,13 +34,11 @@ class BookletManifest {
     required this.path,
     required this.groups,
     required this.selectedPageId,
-    required this.selectedAssetFolderId,
   });
 
   final String path;
   final List<NavigationNode> groups;
   final String? selectedPageId;
-  final String? selectedAssetFolderId;
 }
 
 class BookletFile {
@@ -103,35 +101,57 @@ class BookletFile {
           (group) => NavigationNode.fromJson(Map<String, dynamic>.from(group)),
         )
         .toList();
-    for (final group in groups) {
-      await _loadAssetIndexes(packagePath, group);
+    var selectedPageId = json['selectedPageId'] as String?;
+    final legacySelection = json['selectedAssetFolderId'];
+    Future<void> migrate(List nodes) async {
+      for (final raw in nodes.whereType<Map>()) {
+        if (raw['type'] == 'assetsFolder') {
+          final id = NavigationNode.legacyAssetPageId(raw);
+          if (legacySelection != null && raw['folderId'] == legacySelection) {
+            selectedPageId = id;
+          }
+          await _migrateLegacyPages(packagePath, [
+            {
+              'id': id,
+              'title': raw['title'],
+              'components': [await _legacyAssetsComponent(packagePath, raw)],
+            },
+          ]);
+        } else if (raw['children'] is List) {
+          await migrate(raw['children']);
+        }
+      }
     }
+
+    await migrate(navigationData);
 
     return BookletManifest(
       path: packagePath,
       groups: groups,
-      selectedPageId: json['selectedPageId'] as String?,
-      selectedAssetFolderId: json['selectedAssetFolderId'] as String?,
+      selectedPageId: selectedPageId,
     );
   }
 
   static const _assetIndexName = 'index.json';
-
-  static Future<void> _loadAssetIndexes(
+  static Future<Map<String, dynamic>> _legacyAssetsComponent(
     String packagePath,
-    NavigationNode node,
+    Map rawNode,
   ) async {
-    final folderId = node.folderId;
-    if (node.isAssetsFolder && folderId != null) {
+    final folderId = rawNode['folderId'] as String?;
+    final assets = <BookletAsset>[
+      for (final a in (rawNode['assets'] as List? ?? const []).whereType<Map>())
+        BookletAsset.fromJson(Map<String, dynamic>.from(a)),
+    ];
+    if (folderId != null) {
       final indexFile = File('$packagePath/assets/$folderId/$_assetIndexName');
       if (await indexFile.exists()) {
         final raw = jsonDecode(await indexFile.readAsString());
-        node.assets.clear();
+        assets.clear();
         if (raw is List) {
           for (final entry in raw.whereType<Map>()) {
             final id = entry['id'] as String? ?? '';
             final name = entry['name'] as String? ?? 'Untitled file';
-            node.assets.add(
+            assets.add(
               BookletAsset(
                 id: id,
                 name: name,
@@ -146,9 +166,12 @@ class BookletFile {
         }
       }
     }
-    for (final child in node.children) {
-      await _loadAssetIndexes(packagePath, child);
-    }
+    return {
+      'id': const Uuid().v4(),
+      'type': 'assets',
+      'assetLayout': rawNode['assetLayout'],
+      'assets': assets.map((a) => a.toJson()).toList(),
+    };
   }
 
   static Future<List<XFile>> chooseAssets() => openFiles();
@@ -181,25 +204,6 @@ class BookletFile {
       assets.add(asset);
     }
     return assets;
-  }
-
-  static Future<void> deleteAssetsForNode(
-    String? packagePath,
-    NavigationNode node,
-  ) async {
-    if (packagePath == null) {
-      return;
-    }
-    final folderId = node.folderId;
-    if (folderId != null) {
-      final directory = Directory('$packagePath/assets/$folderId');
-      if (await directory.exists()) {
-        await directory.delete(recursive: true);
-      }
-    }
-    for (final child in node.children) {
-      await deleteAssetsForNode(packagePath, child);
-    }
   }
 
   static Future<Map<String, dynamic>> exportNavigationSubtree({
@@ -261,27 +265,7 @@ class BookletFile {
         }
       }
 
-      final assetFiles = <String, String>{};
-      for (final folder in _assetFolderNodes(node)) {
-        for (final asset in folder.assets) {
-          final sourcePath = File(asset.path).isAbsolute || packagePath == null
-              ? asset.path
-              : '$packagePath/${asset.path}';
-          final sourceFile = File(sourcePath);
-          if (await sourceFile.exists()) {
-            assetFiles['${folder.folderId}/${asset.id}'] = base64Encode(
-              await sourceFile.readAsBytes(),
-            );
-          }
-        }
-      }
-
-      return {
-        'node': node.toJson(),
-        'pages': pages,
-        'resources': resources,
-        'assetFiles': assetFiles,
-      };
+      return {'node': node.toJson(), 'pages': pages, 'resources': resources};
     } finally {
       await temporaryPackage.delete(recursive: true);
     }
@@ -292,7 +276,6 @@ class BookletFile {
     required NavigationNode sourceNode,
     required NavigationNode copiedNode,
     required Map<String, dynamic> bundle,
-    required bool useAbsoluteAssetPaths,
   }) async {
     await _ensurePackageDirectories(packagePath);
     final pages = Map<String, dynamic>.from(
@@ -301,9 +284,38 @@ class BookletFile {
     final resources = Map<String, dynamic>.from(
       bundle['resources'] as Map? ?? const {},
     );
-    final assetFiles = Map<String, dynamic>.from(
-      bundle['assetFiles'] as Map? ?? const {},
-    );
+
+    // Older clipboard and deleted-item bundles kept files outside page JSON.
+    void migrateAssets(Map raw) {
+      if (raw['type'] == 'assetsFolder') {
+        final assets = (raw['assets'] as List? ?? const [])
+            .whereType<Map>()
+            .map((a) => Map<String, dynamic>.from(a))
+            .toList();
+        final files = bundle['assetFiles'];
+        for (final asset in assets) {
+          final key = "${raw['folderId']}/${asset['id']}";
+          if (files is Map && files[key] is String && asset['path'] is String) {
+            resources[asset['path'] as String] = files[key];
+          }
+        }
+        pages[NavigationNode.legacyAssetPageId(raw)] = {
+          'components': [
+            {
+              'type': 'assets',
+              'assets': assets,
+              'assetLayout': raw['assetLayout'],
+            },
+          ],
+        };
+      } else if (raw['children'] is List) {
+        for (final child in (raw['children'] as List).whereType<Map>()) {
+          migrateAssets(child);
+        }
+      }
+    }
+
+    if (bundle['node'] is Map) migrateAssets(bundle['node']);
     final importedTemplates = <String, CompositionTemplate>{};
     await CompositionLibrary.load();
     for (final entry in resources.entries) {
@@ -321,14 +333,7 @@ class BookletFile {
       await _writeComposition(packagePath, imported);
     }
     final pageIds = <String, String>{};
-    _pairNavigationNodes(
-      sourceNode,
-      copiedNode,
-      pageIds,
-      assetFiles,
-      packagePath,
-      useAbsoluteAssetPaths,
-    );
+    _pairNavigationNodes(sourceNode, copiedNode, pageIds);
 
     for (final entry in pageIds.entries) {
       final rawPage = pages[entry.key];
@@ -542,56 +547,20 @@ class BookletFile {
     }
   }
 
-  static Iterable<NavigationNode> _assetFolderNodes(NavigationNode node) sync* {
-    if (node.isAssetsFolder) {
-      yield node;
-    }
-    for (final child in node.children) {
-      yield* _assetFolderNodes(child);
-    }
-  }
-
   static void _pairNavigationNodes(
     NavigationNode source,
     NavigationNode copied,
     Map<String, String> pageIds,
-    Map<String, dynamic> assetFiles,
-    String packagePath,
-    bool useAbsoluteAssetPaths,
   ) {
     if (source.pageId != null && copied.pageId != null) {
       pageIds[source.pageId!] = copied.pageId!;
     }
-    if (source.isAssetsFolder && copied.isAssetsFolder) {
-      for (var index = 0; index < copied.assets.length; index++) {
-        final asset = copied.assets[index];
-        final sourceAsset = source.assets[index];
-        final key = '${source.folderId}/${sourceAsset.id}';
-        final encodedAsset = assetFiles[key];
-        if (encodedAsset is String) {
-          final relativePath =
-              'assets/${copied.folderId}/${asset.id}${_assetExtension(asset.name)}';
-          final targetPath = '$packagePath/$relativePath';
-          final targetFile = File(targetPath);
-          targetFile.parent.createSync(recursive: true);
-          targetFile.writeAsBytesSync(base64Decode(encodedAsset));
-          copied.assets[index] = BookletAsset(
-            id: asset.id,
-            name: asset.name,
-            path: useAbsoluteAssetPaths ? targetPath : relativePath,
-            embedCode: asset.embedCode,
-          );
-        }
-      }
-    }
+
     for (var index = 0; index < source.children.length; index++) {
       _pairNavigationNodes(
         source.children[index],
         copied.children[index],
         pageIds,
-        assetFiles,
-        packagePath,
-        useAbsoluteAssetPaths,
       );
     }
   }
@@ -857,15 +826,11 @@ class BookletFile {
     required String packagePath,
     required List<NavigationNode> groups,
     required String? selectedPageId,
-    String? selectedAssetFolderId,
+
     String? sourcePackagePath,
   }) async {
     await _ensurePackageDirectories(packagePath);
-    await _persistNavigationAssets(
-      packagePath,
-      groups,
-      sourcePackagePath: sourcePackagePath,
-    );
+
     final previousManifest = File(
       '${sourcePackagePath ?? packagePath}/$_manifestName',
     );
@@ -879,10 +844,8 @@ class BookletFile {
       'updatedAt': now,
       'version': 1,
       'selectedPageId': selectedPageId,
-      'selectedAssetFolderId': selectedAssetFolderId,
-      'navigation': groups
-          .map((group) => group.toJson(embedAssets: false))
-          .toList(),
+
+      'navigation': groups.map((group) => group.toJson()).toList(),
     });
     await File('$packagePath/$_manifestName').writeAsString(json);
   }
@@ -925,7 +888,7 @@ class BookletFile {
     } else if (state is AudioComponentState) {
       await _persistAudioAsset(packagePath, state);
     } else if (state is AssetsComponentState) {
-      await _persistNavigationAssets(packagePath, [state.folder]);
+      await persistAssets(packagePath, state.folder);
     }
   }
 
@@ -998,7 +961,7 @@ class BookletFile {
         continue;
       }
       if (state is AssetsComponentState) {
-        await _persistNavigationAssets(packagePath, [state.folder]);
+        await persistAssets(packagePath, state.folder);
         componentJson.add({
           'id': componentBox.component.id,
           'type': 'assets',
@@ -1167,84 +1130,71 @@ class BookletFile {
   static String _normalizePackagePath(String path) =>
       path.endsWith('.$_extension') ? path : '$path.$_extension';
 
-  static Future<void> _persistNavigationAssets(
+  static Future<void> persistAssets(
     String packagePath,
-    List<NavigationNode> nodes, {
-    String? sourcePackagePath,
-  }) async {
-    for (final node in nodes) {
-      if (node.isAssetsFolder) {
-        final folderId = node.folderId ?? '';
-        final assetDirectory = Directory('$packagePath/assets/$folderId');
-        await assetDirectory.create(recursive: true);
-        for (var index = 0; index < node.assets.length; index++) {
-          final asset = node.assets[index];
-          final targetPath =
-              '${assetDirectory.path}/${asset.id}${_assetExtension(asset.name)}';
-          final targetFile = File(targetPath);
-          final storedPath = asset.path;
-          final isAbsolute = File(storedPath).isAbsolute;
-          final sourcePath = isAbsolute
-              ? storedPath
-              : '${sourcePackagePath ?? packagePath}/$storedPath';
-          final sourceFile = File(sourcePath);
-          if (await sourceFile.exists() &&
-              sourceFile.absolute.path != targetFile.absolute.path) {
-            await sourceFile.copy(targetPath);
+    AssetCollection node,
+  ) async {
+    final folderId = node.folderId;
+    final assetDirectory = Directory('$packagePath/assets/$folderId');
+    await assetDirectory.create(recursive: true);
+    for (var index = 0; index < node.assets.length; index++) {
+      final asset = node.assets[index];
+      final targetPath =
+          '${assetDirectory.path}/${asset.id}${_assetExtension(asset.name)}';
+      final targetFile = File(targetPath);
+      final storedPath = asset.path;
+      final isAbsolute = File(storedPath).isAbsolute;
+      final sourcePath = isAbsolute ? storedPath : '$packagePath/$storedPath';
+      final sourceFile = File(sourcePath);
+      if (await sourceFile.exists() &&
+          sourceFile.absolute.path != targetFile.absolute.path) {
+        await sourceFile.copy(targetPath);
+      }
+      if (asset.isRemote || await targetFile.exists()) {
+        String? thumbnailPath = asset.thumbnailPath;
+        if (thumbnailPath != null) {
+          final thumbnailSource = File(
+            File(thumbnailPath).isAbsolute
+                ? thumbnailPath
+                : '$packagePath/$thumbnailPath',
+          );
+          final thumbnailName = thumbnailPath.split('/').last;
+          final thumbnailRelative =
+              'assets/$folderId/thumbnails/$thumbnailName';
+          final thumbnailTarget = File('$packagePath/$thumbnailRelative');
+          if (await thumbnailSource.exists() &&
+              thumbnailSource.absolute.path != thumbnailTarget.absolute.path) {
+            await thumbnailTarget.parent.create(recursive: true);
+            await thumbnailSource.copy(thumbnailTarget.path);
           }
-          if (asset.isRemote || await targetFile.exists()) {
-            String? thumbnailPath = asset.thumbnailPath;
-            if (thumbnailPath != null) {
-              final thumbnailSource = File(
-                File(thumbnailPath).isAbsolute
-                    ? thumbnailPath
-                    : '${sourcePackagePath ?? packagePath}/$thumbnailPath',
-              );
-              final thumbnailName = thumbnailPath.split('/').last;
-              final thumbnailRelative =
-                  'assets/$folderId/thumbnails/$thumbnailName';
-              final thumbnailTarget = File('$packagePath/$thumbnailRelative');
-              if (await thumbnailSource.exists() &&
-                  thumbnailSource.absolute.path !=
-                      thumbnailTarget.absolute.path) {
-                await thumbnailTarget.parent.create(recursive: true);
-                await thumbnailSource.copy(thumbnailTarget.path);
-              }
-              thumbnailPath = await thumbnailTarget.exists()
-                  ? thumbnailRelative
-                  : null;
-            }
-            node.assets[index] = BookletAsset(
-              id: asset.id,
-              name: asset.name,
-              path: asset.isRemote
-                  ? asset.path
-                  : _toPackageMediaPath(packagePath, targetPath),
-              thumbnailPath: thumbnailPath,
-              embedCode: asset.embedCode,
-            );
-          }
+          thumbnailPath = await thumbnailTarget.exists()
+              ? thumbnailRelative
+              : null;
         }
-        await File('${assetDirectory.path}/$_assetIndexName').writeAsString(
-          jsonEncode([
-            for (final asset in node.assets)
-              {
-                'id': asset.id,
-                'name': asset.name,
-                if (asset.isRemote) 'url': asset.path,
-                if (asset.embedCode != null) 'embedCode': asset.embedCode,
-                if (asset.thumbnailPath != null)
-                  'thumbnailPath': asset.thumbnailPath,
-              },
-          ]),
+        node.assets[index] = BookletAsset(
+          id: asset.id,
+          name: asset.name,
+          path: asset.isRemote
+              ? asset.path
+              : _toPackageMediaPath(packagePath, targetPath),
+          thumbnailPath: thumbnailPath,
+          embedCode: asset.embedCode,
         );
       }
-      await _persistNavigationAssets(
-        packagePath,
-        node.children,
-        sourcePackagePath: sourcePackagePath,
-      );
     }
+    await File('${assetDirectory.path}/$_assetIndexName').writeAsString(
+      jsonEncode([
+        for (final asset in node.assets)
+          {
+            'id': asset.id,
+            'name': asset.name,
+            if (asset.isRemote) 'url': asset.path,
+            if (asset.embedCode != null) 'embedCode': asset.embedCode,
+            if (asset.thumbnailPath != null)
+              'thumbnailPath': asset.thumbnailPath,
+          },
+      ]),
+    );
   }
 
   static void _resolveComponentAssets(

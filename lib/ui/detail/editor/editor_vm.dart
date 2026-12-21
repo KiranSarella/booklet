@@ -420,7 +420,6 @@ class EditorVM {
   void replaceNavigation(
     List<NavigationNode> groups, {
     String? selectedPageId,
-    String? selectedAssetFolderId,
   }) {
     _unwatchAllComponents();
     for (final page in _pagesById.values) {
@@ -429,11 +428,7 @@ class EditorVM {
     _pagesById.clear();
     _readingAnnotations.clear();
     _histories.clear();
-    navigation.replaceGroups(
-      groups,
-      selectedPageId: selectedPageId,
-      selectedAssetFolderId: selectedAssetFolderId,
-    );
+    navigation.replaceGroups(groups, selectedPageId: selectedPageId);
     _selectedComponent = null;
     _selectedComponents.clear();
     _anchorIndex = null;
@@ -494,34 +489,14 @@ class EditorVM {
 
   void selectNode(NavigationNode node) {
     navigation.selectNode(node);
-    if (node.isPage || node.isAssetsFolder) {
+    if (node.isPage) {
       clearSelectedComponent();
     }
   }
 
-  void addGroup() {
-    navigation.addGroup();
+  void addFolder() {
+    navigation.addFolder();
     _documentChanged();
-  }
-
-  NavigationNode addAssetsFolderBelow() {
-    clearSelectedComponent();
-    final folder = navigation.addAssetsFolder(
-      folderId: const Uuid().v4(),
-      placement: .below,
-    );
-    _documentChanged();
-    return folder;
-  }
-
-  NavigationNode addAssetsFolderInside() {
-    clearSelectedComponent();
-    final folder = navigation.addAssetsFolder(
-      folderId: const Uuid().v4(),
-      placement: .child,
-    );
-    _documentChanged();
-    return folder;
   }
 
   void addPageBelowSelected() {
@@ -567,7 +542,7 @@ class EditorVM {
     }
     final pages = chapters.map(_createImportedPage).toList();
     clearSelectedComponent();
-    final group = navigation.addGroup(title: title);
+    final group = navigation.addFolder(title: title, atRoot: true);
     for (final page in pages) {
       group.children.add(
         NavigationNode.page(title: page.title, pageId: page.id),
@@ -750,10 +725,6 @@ class EditorVM {
     (component.state as TextComponentState).controller.document.insert(0, text);
     components.add(component);
     return component;
-  }
-
-  void addChildPageSelected() {
-    _addPage(PagePlacement.child);
   }
 
   void renameSelectedNode(String title) {

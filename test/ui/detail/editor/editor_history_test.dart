@@ -94,7 +94,7 @@ void main() {
   test('page history is independent and navigation rename is excluded', () {
     type('first');
     final first = vm.selectedPageId!;
-    vm.addChildPageSelected();
+    vm.addPageBelowSelected();
     final second = vm.selectedPageId!;
     expect(vm.canUndo, false);
     vm.renameSelectedNode('renamed');

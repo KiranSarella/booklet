@@ -1,6 +1,6 @@
 import 'package:booklet/application/asset_manager_controller.dart';
 import 'package:booklet/business/booklet_asset.dart';
-import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
+
 import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -617,10 +617,7 @@ class AssetsComponentState extends ComponentState {
     controller.onDocumentChanged = notifyListeners;
   }
 
-  final folder = NavigationNode.assetsFolder(
-    title: 'Assets',
-    folderId: const Uuid().v4(),
-  );
+  final folder = AssetCollection(title: 'Assets', folderId: const Uuid().v4());
   final controller = AssetManagerController();
 
   Map<String, dynamic> toJson() => {

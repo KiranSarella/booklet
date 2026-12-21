@@ -89,7 +89,7 @@ void main() {
     expect(vm.components.first.component.def.key, 'title');
     final package = '${directory.path}/saved.booklet';
     final importedGroup = vm.navigation.groups.last;
-    expect(importedGroup.isGroup, isTrue);
+    expect(importedGroup.isFolder, isTrue);
     expect(importedGroup.title, result.title);
     final importedPages = vm.loadedPages
         .where(

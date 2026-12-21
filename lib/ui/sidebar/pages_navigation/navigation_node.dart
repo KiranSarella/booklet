@@ -1,98 +1,61 @@
-import 'package:booklet/business/booklet_asset.dart';
-import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
-enum NavigationNodeType { group, page, assetsFolder }
+enum NavigationNodeType { folder, page }
 
-enum PagePlacement { above, below, child }
+enum PagePlacement { above, below }
 
 class NavigationNode {
-  NavigationNode.group({
-    required this.title,
-    this.icon = Icons.view_list_outlined,
-  }) : type = NavigationNodeType.group,
-       pageId = null,
-       folderId = null;
+  NavigationNode.folder({required this.title})
+    : type = NavigationNodeType.folder,
+      pageId = null,
+      children = [];
 
-  NavigationNode.page({
-    required this.title,
-    required this.pageId,
-    // this.icon = Icons.description_outlined,
-    this.icon = Icons.notes,
-  }) : type = NavigationNodeType.page,
-       folderId = null;
-
-  NavigationNode.assetsFolder({
-    required this.title,
-    required this.folderId,
-    this.icon = Icons.folder_outlined,
-  }) : type = NavigationNodeType.assetsFolder,
-       pageId = null;
+  NavigationNode.page({required this.title, required String this.pageId})
+    : type = NavigationNodeType.page,
+      children = const [];
 
   final NavigationNodeType type;
   String title;
-  final IconData icon;
   final String? pageId;
-  final String? folderId;
-  final List<NavigationNode> children = [];
-  final List<BookletAsset> assets = [];
-  AssetLayout assetLayout = AssetLayout.list;
+  final List<NavigationNode> children;
   bool isExpanded = true;
-
-  bool get isGroup => type == NavigationNodeType.group;
+  bool get isFolder => type == NavigationNodeType.folder;
   bool get isPage => type == NavigationNodeType.page;
-  bool get isAssetsFolder => type == NavigationNodeType.assetsFolder;
 
-  /// With [embedAssets] false, the asset list is omitted (stored in a separate index file).
-  Map<String, dynamic> toJson({bool embedAssets = true}) => {
+  Map<String, dynamic> toJson() => {
     'type': type.name,
     'title': title,
-    if (pageId != null) 'pageId': pageId,
-    if (folderId != null) 'folderId': folderId,
-    'isExpanded': isExpanded,
-    if (isAssetsFolder) 'assetLayout': assetLayout.name,
-    if (isAssetsFolder && embedAssets)
-      'assets': assets.map((asset) => asset.toJson()).toList(),
-    'children': isAssetsFolder
-        ? <Map<String, dynamic>>[]
-        : children
-              .map((child) => child.toJson(embedAssets: embedAssets))
-              .toList(),
+    if (isPage) 'pageId': pageId,
+    if (isFolder) 'isExpanded': isExpanded,
+    'children': children.map((child) => child.toJson()).toList(),
   };
 
+  // Use the same page ID on every open until the migrated manifest is saved.
+  static String legacyAssetPageId(Map json) => const Uuid().v5(
+    Namespace.url.value,
+    'booklet:assets:${json["folderId"]}',
+  );
+
   static NavigationNode fromJson(Map<String, dynamic> json) {
-    final type = json['type'] as String?;
-    final title = json['title'] as String? ?? 'New group';
-    final node = switch (type) {
-      'page' => NavigationNode.page(
+    final title = json['title'] as String? ?? 'New folder';
+    final children = json['children'] as List? ?? const [];
+    if (json['type'] == 'assetsFolder') {
+      return NavigationNode.page(title: title, pageId: legacyAssetPageId(json));
+    }
+    final folder = NavigationNode.folder(title: title)
+      ..isExpanded = json['isExpanded'] as bool? ?? true;
+    if (json['type'] == 'page') {
+      final page = NavigationNode.page(
         title: title,
         pageId: json['pageId'] as String? ?? '',
-      ),
-      'assetsFolder' => NavigationNode.assetsFolder(
-        title: title,
-        folderId: json['folderId'] as String? ?? '',
-      ),
-      _ => NavigationNode.group(title: title),
-    };
-    node.isExpanded = json['isExpanded'] as bool? ?? true;
-    if (node.isAssetsFolder) {
-      node.assetLayout = AssetLayout.fromJson(json['assetLayout']);
-    }
-    final assets = json['assets'];
-    if (node.isAssetsFolder && assets is List) {
-      node.assets.addAll(
-        assets.whereType<Map>().map(
-          (asset) => BookletAsset.fromJson(Map<String, dynamic>.from(asset)),
-        ),
       );
+      if (children.isEmpty) return page;
+      // Retain the original page and its links before its former descendants.
+      folder.children.add(page);
     }
-    final children = json['children'];
-    if (!node.isAssetsFolder && children is List) {
-      node.children.addAll(
-        children.whereType<Map>().map(
-          (child) => NavigationNode.fromJson(Map<String, dynamic>.from(child)),
-        ),
-      );
+    for (final child in children.whereType<Map>()) {
+      folder.children.add(fromJson(Map<String, dynamic>.from(child)));
     }
-    return node;
+    return folder;
   }
 }

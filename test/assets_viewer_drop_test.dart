@@ -1,13 +1,17 @@
+import 'package:booklet/business/booklet_asset.dart';
+
 import 'dart:io';
 
 import 'package:booklet/application/asset_manager_controller.dart';
 import 'package:booklet/ui/detail/assets_viewer/assets_viewer.dart';
-import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('imports dropped files and ignores directories', (tester) async {
     final directory = Directory.systemTemp.createTempSync('asset_drop_test');
     addTearDown(() => directory.deleteSync(recursive: true));
@@ -15,10 +19,7 @@ void main() {
       ..writeAsStringSync('first');
     final second = File('${directory.path}/second.txt')
       ..writeAsStringSync('second');
-    final folder = NavigationNode.assetsFolder(
-      title: 'Assets',
-      folderId: 'folder',
-    );
+    final folder = AssetCollection(title: 'Assets', folderId: 'folder');
     final controller = AssetManagerController()..selectFolder(folder, null);
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -62,7 +63,7 @@ void main() {
   testWidgets('read-only viewer disables file drops', (tester) async {
     final controller = AssetManagerController()
       ..selectFolder(
-        NavigationNode.assetsFolder(title: 'Assets', folderId: 'folder'),
+        AssetCollection(title: 'Assets', folderId: 'folder'),
         null,
       );
     addTearDown(controller.dispose);

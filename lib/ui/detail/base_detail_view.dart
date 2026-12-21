@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:booklet/application/editor_controller.dart';
-import 'package:booklet/ui/detail/assets_viewer/assets_viewer.dart';
+
 import 'package:booklet/ui/detail/editor/editor_view.dart';
 
 class BaseDetailView extends StatelessWidget {
@@ -18,13 +18,6 @@ class BaseDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showAssets =
-        controller.viewModel.navigation.selectedNode?.isAssetsFolder == true;
-    return showAssets
-        ? AssetsViewer(
-            controller: controller.assetManagerController,
-            isReadOnly: isReadOnly,
-          )
-        : EditorView(key: editorKey, controller: controller);
+    return EditorView(key: editorKey, controller: controller);
   }
 }

@@ -1,4 +1,5 @@
 import 'package:booklet/application/editor_controller.dart';
+import 'package:booklet/ui/sidebar/pages_navigation/folder_icon.dart';
 import 'package:flutter/material.dart';
 
 class DeletedItemsSection extends StatefulWidget {
@@ -69,7 +70,7 @@ class _DeletedItemsSectionState extends State<DeletedItemsSection> {
         shape: const Border(),
         collapsedShape: const Border(),
         title: Text(
-          'Deleted pages and groups',
+          'Deleted pages and folders',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         children: [
@@ -88,7 +89,7 @@ class _DeletedItemsSectionState extends State<DeletedItemsSection> {
           if (controller.deletedItems.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('No deleted pages or groups.'),
+              child: Text('No deleted pages or folders.'),
             ),
           for (final item in controller.deletedItems) ...[
             const Divider(),
@@ -104,14 +105,9 @@ class _DeletedItemsSectionState extends State<DeletedItemsSection> {
               onTap: disabled
                   ? null
                   : () => setState(() => _selectedId = item.id),
-              leading: Icon(
-                item.type == 'group'
-                    ? Icons.view_list_outlined
-                    : item.type == 'assetsFolder'
-                    ? Icons.folder_outlined
-                    : Icons.notes,
-                size: 18,
-              ),
+              leading: item.type == 'group' || item.type == 'folder'
+                  ? const FolderIcon(size: 18)
+                  : null,
               title: Text(
                 item.title,
                 style: Theme.of(context).textTheme.labelLarge,

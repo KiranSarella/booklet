@@ -95,3 +95,12 @@ class BookletAsset {
     embedCode: json['embedCode'] as String?,
   );
 }
+
+/// The files and layout owned by one Assets component.
+class AssetCollection {
+  AssetCollection({required this.folderId, required this.title});
+  final String folderId;
+  final String title;
+  final List<BookletAsset> assets = [];
+  AssetLayout assetLayout = AssetLayout.list;
+}

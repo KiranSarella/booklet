@@ -121,13 +121,12 @@ class _DocumentInformationSectionState
   @override
   Widget build(BuildContext context) {
     var pages = 0;
-    var groups = 0;
-    var assets = 0;
+    var folders = 0;
+
     void count(Iterable<NavigationNode> nodes) {
       for (final node in nodes) {
         if (node.isPage) pages++;
-        if (node.isGroup) groups++;
-        assets += node.assets.length;
+        if (node.isFolder) folders++;
         count(node.children);
       }
     }
@@ -191,8 +190,7 @@ class _DocumentInformationSectionState
           ),
           const SizedBox(height: 12),
           _field(context, 'Pages', '$pages'),
-          _field(context, 'Groups', '$groups'),
-          _field(context, 'Attachments', '$assets'),
+          _field(context, 'Folders', '$folders'),
           _field(
             context,
             'File location',
