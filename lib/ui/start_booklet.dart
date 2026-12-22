@@ -26,6 +26,27 @@ class _StartBookletState extends State<StartBooklet> {
   bool _opening = false;
   String? _hoveredPath;
 
+  Future<void> _clearRecents() async {
+    setState(() => _opening = true);
+    try {
+      await RecentBooklets.clear();
+      if (mounted) {
+        setState(() {
+          _recents = Future.value(<String>[]);
+          _hoveredPath = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not clear recent booklets.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   Future<void> _removeRecent(String path) async {
     setState(() => _opening = true);
     try {
@@ -112,9 +133,25 @@ class _StartBookletState extends State<StartBooklet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Recents',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Recents',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        FutureBuilder<List<String>>(
+                          future: _recents,
+                          builder: (context, snapshot) => TextButton(
+                            onPressed:
+                                _opening || (snapshot.data?.isEmpty ?? true)
+                                ? null
+                                : _clearRecents,
+                            child: const Text('Clear all'),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Expanded(

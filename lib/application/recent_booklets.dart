@@ -58,6 +58,17 @@ class RecentBooklets {
     ];
   }
 
+  static Future<void> clear() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
+    final paths = preferences.getStringList(_key) ?? <String>[];
+    await preferences.remove(_key);
+    await preferences.remove(_namesKey);
+    for (final path in paths) {
+      await _forgetAccess(path);
+    }
+  }
+
   static Future<void> remove(String path) async {
     final paths = await load();
     final preferences = await SharedPreferences.getInstance();

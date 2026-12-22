@@ -315,7 +315,7 @@ class OptionsDockState extends State<OptionsDock> {
                 const SizedBox(height: 80),
                 _DockButton(
                   icon: Icons.more_horiz,
-                  color: Colors.black87,
+                  color: Colors.blue,
                   tooltip: 'More options',
                   onPressed: widget.canFormatText
                       ? () => _toggleMenu('format')
