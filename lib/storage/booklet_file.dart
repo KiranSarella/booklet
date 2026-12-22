@@ -1,3 +1,4 @@
+import 'package:booklet/storage/component_data.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/icon_component.dart';
 import 'package:booklet/business/components_business/component_def.dart';
 import 'package:booklet/ui/components/composed/composed_component.dart';
@@ -340,7 +341,7 @@ class BookletFile {
       if (rawPage is! Map) {
         continue;
       }
-      final page = Map<String, dynamic>.from(rawPage);
+      final page = jsonDecode(jsonEncode(rawPage)) as Map<String, dynamic>;
       page['id'] = entry.value;
       final copiedPageNode = _findPageNode(copiedNode, entry.value);
       if (copiedPageNode != null) {
@@ -350,7 +351,13 @@ class BookletFile {
       if (components is List) {
         for (final rawComponent in components.whereType<Map>()) {
           final component = Map<String, dynamic>.from(rawComponent);
+          await ComponentData.restore(component, (path) async {
+            final encoded = resources[path];
+            if (encoded is! String) throw FormatException('Missing $path');
+            return utf8.decode(base64Decode(encoded));
+          });
           component['id'] = const Uuid().v4();
+          await ComponentData.save(packagePath, component);
           final type = component['type'];
           if (type is String && type.startsWith('composed:')) {
             final imported =
@@ -445,6 +452,14 @@ class BookletFile {
         '$stagedPackagePath/$_pagesDirectory/${pageNode.pageId}.json',
       );
       if (await sourceFile.exists()) {
+        final page = jsonDecode(await sourceFile.readAsString());
+        for (final component in (page['components'] as List).whereType<Map>()) {
+          for (final path in ComponentData.paths(component)) {
+            final target = File('$targetPackagePath/$path');
+            await target.parent.create(recursive: true);
+            await File('$stagedPackagePath/$path').copy(target.path);
+          }
+        }
         await sourceFile.copy(
           '$targetPackagePath/$_pagesDirectory/${pageNode.pageId}.json',
         );
@@ -674,6 +689,10 @@ class BookletFile {
           continue;
         }
 
+        await ComponentData.restore(
+          componentJson,
+          (path) => File('$packagePath/$path').readAsString(),
+        );
         List<dynamic>? delta;
         if (componentJson.containsKey('content') ||
             componentJson.containsKey('styles') ||
@@ -1095,6 +1114,7 @@ class BookletFile {
 
     // Every branch above adds exactly one entry, so indexes line up.
     for (var i = 0; i < page.components.length; i++) {
+      await ComponentData.save(packagePath, componentJson[i]);
       componentJson[i]['kind'] = page.components[i].component.def.kind.name;
       if (page.components[i].hasFocusBar) componentJson[i]['focusBar'] = true;
     }
