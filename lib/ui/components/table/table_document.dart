@@ -115,6 +115,19 @@ class TableComponentState extends ComponentState {
     }
   }
 
+  void moveRow(int from, int to) {
+    RangeError.checkValidIndex(to, rows);
+    rows.insert(to, rows.removeAt(from));
+  }
+
+  void moveColumn(int from, int to) {
+    RangeError.checkValidIndex(to, _columnWidthPercentages);
+    _columnWidthPercentages.insert(to, _columnWidthPercentages.removeAt(from));
+    for (final row in rows) {
+      row.insert(to, row.removeAt(from));
+    }
+  }
+
   void removeRow(int index) {
     if (rows.length > 1) rows.removeAt(index);
   }

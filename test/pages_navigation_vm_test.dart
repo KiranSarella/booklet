@@ -1,5 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:booklet/ui/sidebar/pages_navigation/folder_icon.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_vm.dart';
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_view.dart';
@@ -8,6 +9,58 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('folder arrow rotates a quarter turn and back', (tester) async {
+    Future<void> show(bool expanded) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FolderDisclosureArrow(expanded: expanded),
+      ),
+    );
+    double turns() => tester
+        .widget<RotationTransition>(find.byType(RotationTransition))
+        .turns
+        .value;
+    await show(false);
+    expect(turns(), 0);
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(turns(), inExclusiveRange(0, 0.25));
+    await tester.pumpAndSettle();
+    expect(turns(), 0.25);
+    await show(false);
+    await tester.pumpAndSettle();
+    expect(turns(), 0);
+  });
+
+  testWidgets(
+    'gold folder animates in both directions and respects reduced motion',
+    (tester) async {
+      Future<void> show(bool expanded, {bool reduced = false}) =>
+          tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: Center(child: FolderIcon(size: 16, expanded: expanded)),
+            ),
+          );
+      CustomPainter painter() =>
+          tester.widget<CustomPaint>(find.byType(CustomPaint)).painter!;
+      await show(false);
+      final closed = painter();
+      await show(true);
+      await tester.pump(const Duration(milliseconds: 90));
+      final halfway = painter();
+      expect(halfway.shouldRepaint(closed), isTrue);
+      await tester.pumpAndSettle();
+      final open = painter();
+      expect(open.shouldRepaint(halfway), isTrue);
+      await show(false);
+      await tester.pumpAndSettle();
+      expect(painter().shouldRepaint(closed), isFalse);
+      await show(true, reduced: true);
+      expect(painter().shouldRepaint(open), isFalse);
+    },
+  );
+
   group('PagesNavigationVM selected-node actions', () {
     testWidgets('moves a page by drag and selects a range with Shift', (
       tester,

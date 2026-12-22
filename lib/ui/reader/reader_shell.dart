@@ -153,9 +153,7 @@ class _ReaderShellState extends State<ReaderShell> {
                 if (node.children.isNotEmpty)
                   IconButton(
                     tooltip: expanded ? 'Collapse' : 'Expand',
-                    icon: Icon(
-                      expanded ? Icons.expand_more : Icons.chevron_right,
-                    ),
+                    icon: FolderDisclosureArrow(expanded: expanded),
                     onPressed: () => setState(() {
                       if (expanded) {
                         _collapsed.add(node);
@@ -166,7 +164,11 @@ class _ReaderShellState extends State<ReaderShell> {
                   ),
                 Expanded(
                   child: ListTile(
-                    leading: node.isFolder ? const FolderIcon() : null,
+                    leading: node.isFolder
+                        ? FolderIcon(
+                            expanded: expanded && node.children.isNotEmpty,
+                          )
+                        : null,
                     title: Text(node.title),
                     selected:
                         node.isPage &&

@@ -617,10 +617,8 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                                       tooltip: node.isExpanded
                                           ? 'Collapse'
                                           : 'Expand',
-                                      icon: Icon(
-                                        node.isExpanded
-                                            ? Icons.expand_more
-                                            : Icons.chevron_right,
+                                      icon: FolderDisclosureArrow(
+                                        expanded: node.isExpanded,
                                         size: 18,
                                         color: pathTint,
                                       ),
@@ -633,7 +631,10 @@ class _NavigationBranchState extends State<_NavigationBranch> {
                             ),
 
                             if (node.isFolder) ...[
-                              const FolderIcon(size: 16),
+                              FolderIcon(
+                                size: 16,
+                                expanded: canExpand && node.isExpanded,
+                              ),
                               const SizedBox(width: 8),
                             ],
                             Expanded(

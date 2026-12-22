@@ -52,6 +52,108 @@ void main() {
       state.dispose();
     },
   );
+  testWidgets('moves keep selection, formatting and column widths together', (
+    tester,
+  ) async {
+    final state = TableComponentState();
+    addTearDown(state.dispose);
+    state.rows[0][0] = TableCellData(text: 'Selected', italic: true);
+    state.rows[0][2].text = 'Same row';
+    state.rows[2][0].text = 'Same column';
+    state.setColumnWidthPercentage(0, 75);
+    await tester.pumpWidget(MaterialApp(home: TableEditor(state: state)));
+
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Table width 160'), findsOneWidget);
+    expect(find.byIcon(Icons.table_rows_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.view_column_outlined), findsOneWidget);
+    final buttonWidth = tester.getSize(find.byTooltip('Row actions')).width;
+    expect(tester.getSize(find.byTooltip('Column actions')).width, buttonWidth);
+    for (final (menu, label, direction) in [
+      ('Row', 'Move up', 'Move down'),
+      ('Column', 'Move left', 'Move right'),
+    ]) {
+      await tap(menu);
+      expect(
+        tester
+            .getSize(find.widgetWithText(PopupMenuItem<VoidCallback>, label))
+            .width,
+        buttonWidth,
+      );
+      expect(
+        tester
+            .widget<PopupMenuItem<VoidCallback>>(
+              find.widgetWithText(PopupMenuItem<VoidCallback>, label),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<Text>(find.text('Delete ${menu.toLowerCase()}'))
+            .style
+            ?.color,
+        Colors.red,
+      );
+      await tap(direction);
+    }
+    expect(find.text('R2, C2'), findsOneWidget);
+    expect(state.rows[0][0].text, 'Selected');
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TablePreview>(find.byType(TablePreview))
+          .state
+          .rows[1][0]
+          .text,
+      'Selected',
+    );
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pumpAndSettle();
+    await tap('Save');
+    expect(state.rows[1][1].text, 'Selected');
+    expect(state.rows[1][1].italic, isTrue);
+    expect(state.rows[1][2].text, 'Same row');
+    expect(state.rows[2][1].text, 'Same column');
+    expect(state.columnWidthPercentage(1), 75);
+  });
+
+  testWidgets('cell toolbar combines styles and selects one alignment', (
+    tester,
+  ) async {
+    final state = TableComponentState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(MaterialApp(home: TableEditor(state: state)));
+    expect(find.text('R1, C1'), findsOneWidget);
+    expect(find.byType(ToggleButtons), findsNWidgets(2));
+    final cell = tester
+        .widget<TablePreview>(find.byType(TablePreview))
+        .state
+        .rows
+        .first
+        .first;
+    for (final icon in [Icons.format_bold, Icons.format_italic]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump();
+    }
+    for (final (icon, alignment) in [
+      (Icons.format_align_center, TextAlign.center),
+      (Icons.format_align_right, TextAlign.right),
+      (Icons.format_align_left, TextAlign.left),
+    ]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump();
+      expect(cell.alignment, alignment);
+    }
+    expect(cell.bold, isTrue);
+    expect(cell.italic, isTrue);
+  });
+
   for (final documentDark in [true, false]) {
     testWidgets(
       'inline table uses page appearance with documentDark=$documentDark',
@@ -254,8 +356,10 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'Draft',
     );
+    await tester.tap(find.text('Row'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Row below'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       tester.widget<TablePreview>(find.byType(TablePreview)).state.rows.length,
       4,
