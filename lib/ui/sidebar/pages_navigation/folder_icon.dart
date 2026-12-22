@@ -33,9 +33,9 @@ class _FolderPainter extends CustomPainter {
       ..quadraticBezierTo(1, 3, 3, 3)
       ..lineTo(8, 3)
       ..cubicTo(10, 3, 10, 5.5, 12, 5.5)
-      ..lineTo(19, 5.5)
-      ..quadraticBezierTo(21, 5.5, 21, 7.5)
-      ..lineTo(21, 19)
+      ..lineTo(21, 5.5)
+      ..quadraticBezierTo(23, 5.5, 23, 7.5)
+      ..lineTo(23, 19)
       ..lineTo(3, 20)
       ..quadraticBezierTo(1, 20, 1, 18)
       ..close();
@@ -45,56 +45,46 @@ class _FolderPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xffffb633), Color(0xffb45309)],
-        ).createShader(const Rect.fromLTRB(1, 3, 21, 12)),
+          colors: [Color(0xff83526e), Color(0xff4a2541)],
+        ).createShader(const Rect.fromLTRB(1, 3, 23, 12)),
     );
 
-    // A sheet peeking out separates the back tab from the tilted front.
+    // A sheet peeking out separates the back tab from the rounded front.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTRB(3, 7, 20, 16),
+        const Rect.fromLTRB(3, 7, 21, 16),
         const Radius.circular(1),
       ),
-      Paint()..color = const Color(0xfffff5d9),
+      Paint()..color = const Color(0xfffff3ea),
     );
-    final flap = Path()
-      ..moveTo(1, 18.5)
-      ..lineTo(3, 10.5)
-      ..quadraticBezierTo(3.4, 9, 5, 9)
-      ..lineTo(21.5, 9)
-      ..quadraticBezierTo(23.5, 9, 23, 11)
-      ..lineTo(21, 19)
-      ..quadraticBezierTo(20.6, 20.5, 19, 20.5)
-      ..lineTo(3, 20.5)
-      ..quadraticBezierTo(0.5, 20.5, 1, 18.5)
-      ..close();
-    canvas.drawPath(
+    const front = Rect.fromLTRB(1, 8.5, 23, 20.5);
+    final flap = RRect.fromRectAndRadius(front, const Radius.circular(2));
+    canvas.drawRRect(
       flap.shift(const Offset(0, 1)),
-      Paint()..color = const Color(0xffa84a08),
+      Paint()..color = const Color(0xffa43816),
     );
-    canvas.drawPath(
+    canvas.drawRRect(
       flap,
       Paint()
         ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
-            const Color(0xffffe68b),
-            const Color(0xffffc337),
-            dark ? const Color(0xffffa321) : const Color(0xffec8207),
+            const Color(0xffff914d),
+            dark ? const Color(0xffff6b31) : const Color(0xffe95420),
           ],
-        ).createShader(flap.getBounds()),
+        ).createShader(front),
     );
     canvas.drawLine(
-      const Offset(5, 9.5),
-      const Offset(21.5, 9.5),
+      const Offset(3, 9),
+      const Offset(21, 9),
       Paint()
-        ..color = const Color(0xffffefac)
+        ..color = const Color(0xffffb17c)
         ..strokeWidth = 1,
     );
     if (create) {
       final plus = Paint()
-        ..color = const Color(0xff713709)
+        ..color = const Color(0xff502039)
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(const Offset(12, 12), const Offset(12, 18), plus);
