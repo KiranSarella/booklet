@@ -86,6 +86,12 @@ class PageSettingsDialog extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Page ruler'),
+                  value: viewModel.pageSettingsController.showRuler,
+                  onChanged: viewModel.pageSettingsController.updateRuler,
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(

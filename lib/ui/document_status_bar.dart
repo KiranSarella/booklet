@@ -1,3 +1,5 @@
+import 'detail/editor/reading_metrics.dart';
+
 import 'package:flutter/material.dart';
 import 'package:booklet/application/appearance_mode.dart';
 import 'package:booklet/ui/detail/editor/page_settings/page_settings_view.dart';
@@ -9,6 +11,8 @@ class DocumentStatusBar extends StatelessWidget {
   const DocumentStatusBar({
     super.key,
     required this.documentPath,
+    required this.reading,
+    required this.onJump,
     required this.pageSettingsController,
     required this.documentSettingsController,
     this.onUndo,
@@ -18,6 +22,57 @@ class DocumentStatusBar extends StatelessWidget {
   });
 
   final String? documentPath;
+  final ValueNotifier<ReadingMetrics> reading;
+  final ValueChanged<int> onJump;
+
+  Future<void> _jump(BuildContext context) async {
+    final form = GlobalKey<FormState>();
+    String input = '';
+    final page = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        void submit() {
+          if (form.currentState!.validate()) {
+            Navigator.pop(context, int.parse(input.trim()));
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('Go to page'),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Page number (1–${reading.value.total})',
+              ),
+              onChanged: (value) => input = value,
+              onFieldSubmitted: (_) => submit(),
+              validator: (value) {
+                final number = int.tryParse(value?.trim() ?? '');
+                if (number == null ||
+                    number < 1 ||
+                    number > reading.value.total) {
+                  return 'Enter a page from 1 to ${reading.value.total}';
+                }
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('Go')),
+          ],
+        );
+      },
+    );
+    if (page != null && context.mounted) onJump(page);
+  }
+
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
   final VoidCallback? onScrollToTop;
@@ -45,14 +100,68 @@ class DocumentStatusBar extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                fileName == null || fileName.isEmpty
-                    ? 'Untitled booklet'
-                    : fileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
+              child: LayoutBuilder(
+                builder: (context, size) => ValueListenableBuilder(
+                  valueListenable: reading,
+                  builder: (context, value, _) {
+                    final words =
+                        '${MaterialLocalizations.of(context).formatDecimal(value.words)} ${value.words == 1 ? "word" : "words"}';
+                    final details =
+                        '$words  ·  ${value.minutes} min read  ·  ${value.progress}%';
+                    final page = 'Page ${value.current} of ${value.total}';
+                    final name = fileName == null || fileName.isEmpty
+                        ? 'Untitled booklet'
+                        : fileName;
+                    return Row(
+                      children: [
+                        if (size.maxWidth > 420)
+                          Expanded(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        Flexible(
+                          fit: size.maxWidth > 420
+                              ? FlexFit.loose
+                              : FlexFit.tight,
+                          flex: 3,
+                          child: Tooltip(
+                            message:
+                                'Go to page  ·  $page\n$details\nEstimated at 225 words/min plus 10 seconds per visual or media item',
+                            child: InkWell(
+                              onTap: () => _jump(context),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      size.maxWidth > 310
+                                          ? '$page  ·  $details'
+                                          : size.maxWidth > 120
+                                          ? page
+                                          : '${value.current}/${value.total}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(color: colors.primary),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
             _StatusAction(

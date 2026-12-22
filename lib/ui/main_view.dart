@@ -235,6 +235,8 @@ class MainViewState extends State<MainView> {
                     ),
                   ),
                   DocumentStatusBar(
+                    reading: _viewModel.reading,
+                    onJump: (page) => _editorKey.currentState?.jumpToPage(page),
                     onScrollToTop: () => _editorKey.currentState?.scrollToTop(),
                     onScrollToBottom: () =>
                         _editorKey.currentState?.scrollToBottom(),

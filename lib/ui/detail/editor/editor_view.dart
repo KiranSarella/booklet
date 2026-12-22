@@ -18,6 +18,9 @@ import 'package:booklet/ui/detail/editor/table_of_contents_button.dart';
 import 'package:booklet/ui/detail/editor/options_dock/opitons_dock.dart';
 import 'package:booklet/ui/detail/editor/page_view/page_view.dart';
 
+import 'reading_metrics.dart';
+import 'page_ruler.dart';
+
 enum _ComponentMenuAction { selectAll, copy, copyAsPlainText, paste }
 
 class EditorView extends StatefulWidget {
@@ -31,6 +34,39 @@ class EditorView extends StatefulWidget {
 
 class EditorViewState extends State<EditorView> {
   final ScrollController _scrollController = ScrollController();
+  final _paperKey = GlobalKey();
+  double _paperTop = 0;
+  ReadingEstimate _estimate = emptyEstimate;
+  Timer? _countTimer;
+
+  void _measure() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final paper = _paperKey.currentContext?.findRenderObject();
+    if (!position.hasContentDimensions ||
+        paper is! RenderBox ||
+        !paper.hasSize) {
+      return;
+    }
+    _viewModel.reading.value = measureReading(
+      paper.size.height,
+      position.pixels - _paperTop,
+      position.pixels,
+      position.maxScrollExtent,
+      _estimate,
+    );
+  }
+
+  void jumpToPage(int page) {
+    if (!_scrollController.hasClients) return;
+    final target = page <= 1 ? 0.0 : _paperTop + (page - 1) * pageStep;
+    _scrollController.animateTo(
+      target.clamp(0.0, _scrollController.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOut,
+    );
+  }
+
   final GlobalKey _viewportKey = GlobalKey();
   TextComponentState? _highlightTarget;
 
@@ -515,6 +551,7 @@ May this day of your birth be auspicious!
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_measure);
     FocusManager.instance.addEarlyKeyEventHandler(_handleHistoryKey);
     FocusManager.instance.addEarlyKeyEventHandler(_handleScrollBoundaryKey);
   }
@@ -591,6 +628,7 @@ May this day of your birth be auspicious!
     _replaceController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _countTimer?.cancel();
     _scrollController.dispose();
     _pageFocusNode.dispose();
     super.dispose();
@@ -619,10 +657,21 @@ May this day of your birth be auspicious!
           final widePage =
               widget.controller.editorTheme.pageWidth == PageWidth.wide;
           const pageMargin = 90.0;
+          final showRuler = widget.controller.editorTheme.showRuler;
+          final gutter = showRuler ? 60.0 : 0.0;
           const minimapLeft = 64.0;
           const minimapWidth = 172.0;
           const minimapGap = 16.0;
           final pageTop = widePage && !_showMinimap ? 0.0 : pageMargin;
+          _paperTop = pageTop;
+          _countTimer?.cancel();
+          _countTimer = Timer(const Duration(milliseconds: 180), () {
+            _estimate = estimateReading(
+              _viewModel.components.map((box) => box.component.state),
+            );
+            _measure();
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
           return Stack(
             children: [
               GestureDetector(
@@ -632,51 +681,94 @@ May this day of your birth be auspicious!
                   focusNode: _pageFocusNode,
                   onKeyEvent: _handlePageKeyEvent,
                   child: ColoredBox(
-                    color: widePage
+                    color: widePage && !showRuler
                         ? widget.controller.editorTheme.pageBackgroundColor
                         : Theme.of(context).scaffoldBackgroundColor,
                     child: SizedBox.expand(
-                      child: SingleChildScrollView(
-                        key: _viewportKey,
-                        controller: _scrollController,
-                        padding: EdgeInsets.fromLTRB(
-                          _showMinimap
-                              ? minimapLeft + minimapWidth + minimapGap
-                              : (widePage ? 0 : pageMargin),
-                          pageTop,
-                          widePage ? 0 : pageMargin,
-                          widePage ? 0 : pageMargin,
-                        ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            boxShadow: widePage
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: Colors.grey.withValues(alpha: 0.1),
-                                      blurRadius: 30,
-                                      offset: const Offset(0, -2),
-                                    ),
-                                  ],
+                      child: NotificationListener<ScrollMetricsNotification>(
+                        onNotification: (event) {
+                          if (event.depth == 0) _measure();
+                          return false;
+                        },
+                        child: SingleChildScrollView(
+                          key: _viewportKey,
+                          controller: _scrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            _showMinimap
+                                ? minimapLeft + minimapWidth + minimapGap
+                                : (widePage ? 0 : pageMargin),
+                            pageTop,
+                            widePage ? 0 : pageMargin - gutter,
+                            widePage ? 0 : pageMargin,
                           ),
-                          child: PageView(
-                            fillAvailableWidth: widePage,
-                            searchComponents: matches
-                                .map((m) => m.component)
-                                .toSet(),
-                            activeSearchComponent: matches.isEmpty
-                                ? null
-                                : matches[_searchIndex % matches.length]
-                                      .component,
-                            editorTheme: widget.controller.editorTheme,
-                            page: widget.controller.selectedPage,
-                            onSelectComponent: selectComponent,
-                            onSelectComponentRange: selectComponentRange,
-                            onCreateEntryBelow: _createEntryBelow,
-                            onBackspaceAtStart: _mergeTextComponentWithPrevious,
-                            onMoveToAdjacentTextComponent: _moveToTextComponent,
-                            onPasteText: _pasteTextAt,
-                            onTapEmptySpace: clearSelectionAndFocus,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: widePage
+                                    ? double.infinity
+                                    : PageSettingsController
+                                              .normalContentWidth +
+                                          gutter,
+                              ),
+                              child: Stack(
+                                children: [
+                                  Padding(
+                                    padding: EdgeInsets.only(right: gutter),
+                                    child: Container(
+                                      key: _paperKey,
+                                      decoration: BoxDecoration(
+                                        boxShadow: widePage
+                                            ? null
+                                            : [
+                                                BoxShadow(
+                                                  color: Colors.grey.withValues(
+                                                    alpha: 0.1,
+                                                  ),
+                                                  blurRadius: 30,
+                                                  offset: const Offset(0, -2),
+                                                ),
+                                              ],
+                                      ),
+                                      child: PageView(
+                                        fillAvailableWidth: widePage,
+                                        searchComponents: matches
+                                            .map((m) => m.component)
+                                            .toSet(),
+                                        activeSearchComponent: matches.isEmpty
+                                            ? null
+                                            : matches[_searchIndex %
+                                                      matches.length]
+                                                  .component,
+                                        editorTheme:
+                                            widget.controller.editorTheme,
+                                        page: widget.controller.selectedPage,
+                                        onSelectComponent: selectComponent,
+                                        onSelectComponentRange:
+                                            selectComponentRange,
+                                        onCreateEntryBelow: _createEntryBelow,
+                                        onBackspaceAtStart:
+                                            _mergeTextComponentWithPrevious,
+                                        onMoveToAdjacentTextComponent:
+                                            _moveToTextComponent,
+                                        onPasteText: _pasteTextAt,
+                                        onTapEmptySpace: clearSelectionAndFocus,
+                                      ),
+                                    ),
+                                  ),
+                                  if (showRuler)
+                                    Positioned(
+                                      right: 8,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: 44,
+                                      child: PageRuler(
+                                        metrics: _viewModel.reading,
+                                        onJump: jumpToPage,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -773,6 +865,10 @@ May this day of your birth be auspicious!
                   left: minimapLeft,
                   width: minimapWidth,
                   child: EditorMinimap(
+                    showRuler: showRuler,
+                    pageTop: pageTop,
+                    reading: _viewModel.reading,
+                    onJump: jumpToPage,
                     components: List.of(_viewModel.components),
                     scrollController: _scrollController,
                     viewportKey: _viewportKey,

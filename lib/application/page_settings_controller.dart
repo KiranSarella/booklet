@@ -86,6 +86,9 @@ class PageSettingsController extends ChangeNotifier {
     _lineHeight = null;
   });
   EditorAppearanceMode _appearanceMode = EditorAppearanceMode.auto;
+  bool _showRuler = true;
+  bool get showRuler => _showRuler;
+  void updateRuler(bool value) => _update(() => _showRuler = value);
   PageWidth _pageWidth;
 
   EditorAppearanceMode get appearanceMode => _appearanceMode;
@@ -213,6 +216,7 @@ class PageSettingsController extends ChangeNotifier {
       (mode) => mode.name == savedMode,
       orElse: () => EditorAppearanceMode.auto,
     );
+    _showRuler = preferences.getBool('editor.showRuler') ?? true;
     final savedWidth = preferences.getString(_pageWidthKey);
     _pageWidth = PageWidth.values.firstWhere(
       (width) => width.name == savedWidth,
@@ -249,6 +253,7 @@ class PageSettingsController extends ChangeNotifier {
   Future<void> _persist() async {
     final preferences = await _preferences;
     await preferences.setString(_appearanceModeKey, _appearanceMode.name);
+    await preferences.setBool('editor.showRuler', _showRuler);
     await preferences.setString(_pageWidthKey, _pageWidth.name);
     await preferences.setDouble(_baseFontSizeKey, baseFontSize);
     await preferences.setDouble('editor.letterSpacing', _letterSpacing);

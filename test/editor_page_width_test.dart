@@ -16,7 +16,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final document = DocumentSettingsController();
-    final theme = PageSettingsController(document);
+    final theme = PageSettingsController(document)..updateRuler(false);
     final controller = EditorController(theme, document);
     await tester.pumpWidget(
       MaterialApp(
@@ -40,10 +40,12 @@ void main() {
       tester.widget<SingleChildScrollView>(scroll).padding,
       EdgeInsets.zero,
     );
-    final page = find.descendant(
-      of: find.byType(editor.PageView),
-      matching: find.byType(Container),
-    ).first;
+    final page = find
+        .descendant(
+          of: find.byType(editor.PageView),
+          matching: find.byType(Container),
+        )
+        .first;
     expect(tester.getTopLeft(page), Offset.zero);
     expect(tester.getSize(page).width, 1400);
     theme.updatePageWidth(PageWidth.normal);

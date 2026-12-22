@@ -1,4 +1,8 @@
 import 'dart:async';
+
+import 'page_ruler.dart';
+import 'reading_metrics.dart';
+
 import 'dart:math' as math;
 
 import 'package:booklet/ui/components/component_box.dart';
@@ -12,11 +16,19 @@ class EditorMinimap extends StatefulWidget {
   const EditorMinimap({
     super.key,
     required this.components,
+    required this.pageTop,
+    required this.showRuler,
+    required this.reading,
+    required this.onJump,
     required this.scrollController,
     required this.viewportKey,
     required this.onNavigate,
   });
 
+  final double pageTop;
+  final bool showRuler;
+  final ValueNotifier<ReadingMetrics> reading;
+  final ValueChanged<int> onJump;
   final List<ComponentBox> components;
   final ScrollController scrollController;
   final GlobalKey viewportKey;
@@ -107,6 +119,7 @@ class _EditorMinimapState extends State<EditorMinimap> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.scrollController,
+        if (widget.showRuler) widget.reading,
         ...widget.components.map((box) => box.component.state),
       ]),
       builder: (context, _) {
@@ -242,6 +255,18 @@ class _EditorMinimapState extends State<EditorMinimap> {
                                 : (position.pixels / position.maxScrollExtent)
                                       .clamp(0.0, 1.0);
                             final windowOffset = overflow * progress;
+                            // Only translate page marks inside the visible minimap window.
+                            int pageAt(double y) =>
+                                1 +
+                                ((translate(windowOffset + y, inverse: true) -
+                                            widget.pageTop) /
+                                        pageStep)
+                                    .floor();
+                            final firstMark = math.max(2, pageAt(-12));
+                            final lastMark = math.min(
+                              widget.reading.value.total,
+                              pageAt(constraints.maxHeight + 12),
+                            );
                             void scrub(Offset offset) {
                               if (position == null) return;
                               final documentOffset = translate(
@@ -313,6 +338,53 @@ class _EditorMinimapState extends State<EditorMinimap> {
                                             onTap: () => widget.onNavigate(
                                               widget.components[i],
                                             ),
+                                          ),
+                                        ),
+                                    if (widget.showRuler)
+                                      for (
+                                        var page = firstMark;
+                                        page <= lastMark;
+                                        page++
+                                      )
+                                        Positioned(
+                                          top:
+                                              translate(
+                                                widget.pageTop +
+                                                    (page - 1) * pageStep,
+                                              ) -
+                                              windowOffset -
+                                              9,
+                                          left: 0,
+                                          right: 0,
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: IgnorePointer(
+                                                  child: Divider(
+                                                    color: colors.outline,
+                                                    height: 1,
+                                                  ),
+                                                ),
+                                              ),
+                                              InkWell(
+                                                onTap: () =>
+                                                    widget.onJump(page),
+                                                child: Container(
+                                                  color: colors.surface,
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                      ),
+                                                  child: Text(
+                                                    '$page',
+                                                    style: rulerNumberStyle(
+                                                      colors,
+                                                      11,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                     if (position != null)

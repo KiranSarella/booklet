@@ -16,7 +16,10 @@ import 'package:booklet/ui/components/component_box.dart';
 import 'package:booklet/ui/components/component_snapshot.dart';
 import 'package:booklet/ui/components/component_state.dart';
 import 'package:booklet/application/page_settings_controller.dart';
-import 'package:flutter/foundation.dart' show VoidCallback;
+import 'package:flutter/foundation.dart' show VoidCallback, ValueNotifier;
+
+import 'reading_metrics.dart';
+
 import 'package:flutter/widgets.dart' show TextSelection, Color;
 import 'package:flutter_quill/flutter_quill.dart' show ChangeSource, Document;
 import 'package:booklet/ui/sidebar/pages_navigation/pages_navigation_vm.dart';
@@ -24,6 +27,7 @@ import 'package:booklet/ui/sidebar/pages_navigation/navigation_node.dart';
 import 'package:uuid/uuid.dart';
 
 class EditorVM {
+  final reading = ValueNotifier(measureReading(0, 0, 0, 0, emptyEstimate));
   EditorVM(this.theme, {bool createStarterPage = true}) {
     if (!createStarterPage) {
       return;
@@ -1295,6 +1299,7 @@ class EditorVM {
   }
 
   void dispose() {
+    reading.dispose();
     _unwatchAllComponents();
     for (final page in _pagesById.values) {
       page.dispose();
