@@ -25,25 +25,25 @@ Used flutter to make it platform independent.
 
 # Screenshots
 
-![](/readme-screenshots/preview.png)
+![](/readme-screenshots/preview.jpeg)
 
-![](/readme-screenshots/ai.png)
+![](/readme-screenshots/ai.jpeg)
 
-![](/readme-screenshots/table.png)
+![](/readme-screenshots/table.jpeg)
 
-![](/readme-screenshots/drawing.png)
+![](/readme-screenshots/drawing.jpeg)
 
-![](/readme-screenshots/statistical-chart.png)
+![](/readme-screenshots/statistical-chart.jpeg)
 
-![](/readme-screenshots/math.png)
+![](/readme-screenshots/math.jpeg)
 
-![](/readme-screenshots/3d-model.png)
+![](/readme-screenshots/3d-model.jpeg)
 
-![](/readme-screenshots/highlight.png)
+![](/readme-screenshots/highlight.jpeg)
 
-![](/readme-screenshots/icons.png)
+![](/readme-screenshots/icons.jpeg)
 
-![](/readme-screenshots/compose.png)
+![](/readme-screenshots/compose.jpeg)
 
 
 
