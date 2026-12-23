@@ -9,6 +9,8 @@ class PageView extends StatelessWidget {
   const PageView({
     super.key,
     this.readerLayout = false,
+    this.previewIndex,
+    this.preview,
     this.fillAvailableWidth = false,
     this.searchComponents = const {},
     this.activeSearchComponent,
@@ -23,6 +25,8 @@ class PageView extends StatelessWidget {
     required this.onMoveToAdjacentTextComponent,
   });
 
+  final int? previewIndex;
+  final Widget? preview;
   final bool readerLayout;
   final bool fillAvailableWidth;
   final Set<ComponentBox> searchComponents;
@@ -98,12 +102,15 @@ class PageView extends StatelessWidget {
     final widgets = <Widget>[];
     var index = 0;
     while (index < components.length) {
+      if (index == previewIndex && preview != null) widgets.add(preview!);
       if (!components[index].hasFocusBar) {
         widgets.add(_buildComponent(index++));
         continue;
       }
       final run = <Widget>[];
-      while (index < components.length && components[index].hasFocusBar) {
+      while (index < components.length &&
+          components[index].hasFocusBar &&
+          (run.isEmpty || index != previewIndex)) {
         run.add(_buildComponent(index++));
       }
       widgets.add(
@@ -116,6 +123,7 @@ class PageView extends StatelessWidget {
         ),
       );
     }
+    if (index == previewIndex && preview != null) widgets.add(preview!);
     return widgets;
   }
 

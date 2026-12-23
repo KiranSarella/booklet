@@ -27,6 +27,8 @@ Used flutter to make it platform independent.
 
 ![](/readme-screenshots/preview.png)
 
+![](/readme-screenshots/ai.png)
+
 ![](/readme-screenshots/table.png)
 
 ![](/readme-screenshots/drawing.png)
@@ -42,6 +44,8 @@ Used flutter to make it platform independent.
 ![](/readme-screenshots/icons.png)
 
 ![](/readme-screenshots/compose.png)
+
+
 
 
 # Flutter

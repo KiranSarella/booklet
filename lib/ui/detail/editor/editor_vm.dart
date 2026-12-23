@@ -1238,7 +1238,10 @@ class EditorVM {
     _selectedComponentsInPageOrder.map((box) => box.component.state),
   );
 
-  List<ComponentBox> pasteComponents(List<ComponentSnapshot> snapshots) {
+  List<ComponentBox> pasteComponents(
+    List<ComponentSnapshot> snapshots, {
+    int? index,
+  }) {
     return _transaction(() {
       if (theme.documentSettingsController.isReadOnly || snapshots.isEmpty) {
         return const [];
@@ -1248,7 +1251,12 @@ class EditorVM {
         return const [];
       }
       final reference = _selectedComponent;
-      var insertIndex = reference != null
+      if (index != null && (index < 0 || index > page.components.length)) {
+        return const [];
+      }
+      var insertIndex = index != null
+          ? index - 1
+          : reference != null
           ? page.components.indexOf(reference)
           : page.components.length - 1;
 

@@ -1,3 +1,5 @@
+import 'package:booklet/ui/sidebar/ai/ai_chat_vm.dart';
+import 'package:booklet/ui/sidebar/ai/ai_settings.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:booklet/ui/sidebar/document_settings/file_import_dialog.dart';
 import 'package:booklet/ui/sidebar/document_settings/epub_import_dialog.dart';
@@ -11,7 +13,8 @@ import 'package:booklet/application/document_settings_controller.dart';
 import 'package:booklet/ui/sidebar/document_settings/document_settings_vm.dart';
 
 class DocumentSettingsView extends StatelessWidget {
-  const DocumentSettingsView({super.key, required this.viewModel});
+  const DocumentSettingsView({super.key, required this.viewModel, this.chat});
+  final AiChatVM? chat;
 
   final DocumentSettingsVM viewModel;
 
@@ -27,6 +30,10 @@ class DocumentSettingsView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (chat != null) ...[
+              AiSettings(chat: chat!),
+              const Divider(height: 32),
+            ],
             Text('Import from', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
             SizedBox(

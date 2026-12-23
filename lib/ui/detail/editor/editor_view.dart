@@ -1,3 +1,5 @@
+import 'package:booklet/ui/sidebar/ai/ai_chat_vm.dart';
+import 'package:booklet/ui/sidebar/ai/ai_page_preview.dart';
 import 'package:booklet/ui/components/composed/composed_component.dart';
 import 'package:booklet/ui/components/inbuilt_components/component_defs/text_component.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
@@ -24,7 +26,8 @@ import 'page_ruler.dart';
 enum _ComponentMenuAction { selectAll, copy, copyAsPlainText, paste }
 
 class EditorView extends StatefulWidget {
-  const EditorView({super.key, required this.controller});
+  const EditorView({super.key, required this.controller, this.chat});
+  final AiChatVM? chat;
 
   final EditorController controller;
 
@@ -649,10 +652,13 @@ May this day of your birth be auspicious!
         listenable: Listenable.merge([
           widget.controller,
           widget.controller.editorTheme,
+          widget.chat,
           widget.controller.documentSettingsController,
           ..._viewModel.components.map((box) => box.component.state),
         ]),
         builder: (context, _) {
+          final preview = widget.chat?.preview;
+          final previewIndex = preview?.target.index(widget.controller);
           final matches = _searchMatches;
           final widePage =
               widget.controller.editorTheme.pageWidth == PageWidth.wide;
@@ -730,6 +736,17 @@ May this day of your birth be auspicious!
                                               ],
                                       ),
                                       child: PageView(
+                                        previewIndex: previewIndex,
+                                        preview:
+                                            preview != null &&
+                                                previewIndex != null
+                                            ? AiPagePreview(
+                                                key: ObjectKey(preview.turn),
+                                                chat: widget.chat!,
+                                                editor: widget.controller,
+                                                turn: preview.turn,
+                                              )
+                                            : null,
                                         fillAvailableWidth: widePage,
                                         searchComponents: matches
                                             .map((m) => m.component)

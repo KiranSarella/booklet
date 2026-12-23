@@ -1,3 +1,5 @@
+import 'package:booklet/application/ai_repository.dart';
+import 'package:booklet/ui/sidebar/ai/ai_chat_vm.dart';
 import 'package:flutter/services.dart';
 
 import 'dart:async';
@@ -28,6 +30,14 @@ class MainView extends StatefulWidget {
 }
 
 class MainViewState extends State<MainView> {
+  final _chat = AiChatVM(AiRepository())..loadMode();
+
+  @override
+  void dispose() {
+    _chat.dispose();
+    super.dispose();
+  }
+
   final _sidebarKey = GlobalKey<BaseSidebarViewState>();
   int _searchNavigation = 0;
   final _editorKey = GlobalKey<EditorViewState>();
@@ -145,6 +155,7 @@ class MainViewState extends State<MainView> {
                         if (_isNavigationVisible) ...[
                           BaseSidebarView(
                             key: _sidebarKey,
+                            chat: _chat,
                             controller: widget.controller,
                             onSearchResult: _openSearchResult,
                             width: _navigationWidth,
@@ -223,6 +234,7 @@ class MainViewState extends State<MainView> {
                         ],
                         Expanded(
                           child: BaseDetailView(
+                            chat: _chat,
                             controller: widget.controller,
                             editorKey: _editorKey,
                             isReadOnly: widget

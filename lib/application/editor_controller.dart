@@ -408,7 +408,14 @@ class EditorController extends ChangeNotifier {
     if (snapshots.isEmpty) {
       return const [];
     }
-    final pasted = viewModel.pasteComponents(snapshots);
+    return insertComponentSnapshots(snapshots);
+  }
+
+  List<ComponentBox> insertComponentSnapshots(
+    List<ComponentSnapshot> snapshots, {
+    int? index,
+  }) {
+    final pasted = viewModel.pasteComponents(snapshots, index: index);
     if (pasted.isNotEmpty) {
       notifyListeners();
     }
