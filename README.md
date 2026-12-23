@@ -46,7 +46,7 @@ Used flutter to make it platform independent.
 #### 3d-model Component
 ![](/readme-screenshots/3d-model.jpeg)
 
-#### Read-only mode highlight text options
+#### Read-only mode highlight text options, Search option
 ![](/readme-screenshots/highlight.jpeg)
 
 #### Icon Component
