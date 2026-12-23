@@ -25,24 +25,34 @@ Used flutter to make it platform independent.
 
 # Screenshots
 
+#### Side bar, Editor, Minimap
 ![](/readme-screenshots/preview.jpeg)
 
+#### AI Chat
 ![](/readme-screenshots/ai.jpeg)
 
+#### Table Component
 ![](/readme-screenshots/table.jpeg)
 
+#### Drawing Component
 ![](/readme-screenshots/drawing.jpeg)
 
+#### Chart Component
 ![](/readme-screenshots/statistical-chart.jpeg)
 
+#### Math Component
 ![](/readme-screenshots/math.jpeg)
 
+#### 3d-model Component
 ![](/readme-screenshots/3d-model.jpeg)
 
+#### Read-only mode highlight text options
 ![](/readme-screenshots/highlight.jpeg)
 
+#### Icon Component
 ![](/readme-screenshots/icons.jpeg)
 
+#### Custom Components Composer
 ![](/readme-screenshots/compose.jpeg)
 
 
