@@ -1,3 +1,4 @@
+import 'hammer_overlay.dart';
 import 'detail/editor/reading_metrics.dart';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ class DocumentStatusBar extends StatelessWidget {
     required this.onJump,
     required this.pageSettingsController,
     required this.documentSettingsController,
+    this.tool,
+    this.onToolChanged,
     this.onUndo,
     this.onRedo,
     this.onScrollToTop,
@@ -73,6 +76,8 @@ class DocumentStatusBar extends StatelessWidget {
     if (page != null && context.mounted) onJump(page);
   }
 
+  final FunTool? tool;
+  final ValueChanged<FunTool?>? onToolChanged;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
   final VoidCallback? onScrollToTop;
@@ -113,6 +118,7 @@ class DocumentStatusBar extends StatelessWidget {
                         ? 'Untitled booklet'
                         : fileName;
                     return Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         if (size.maxWidth > 420)
                           Expanded(
@@ -123,10 +129,51 @@ class DocumentStatusBar extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelSmall,
                             ),
                           ),
+                        if (onToolChanged case final change?)
+                          Tooltip(
+                            message: tool == null
+                                ? 'Fun mode · Right-click to switch tools'
+                                : '${tool!.label} · Right-click to switch tools · Click or press Esc to exit',
+                            child: GestureDetector(
+                              onSecondaryTap: () =>
+                                  change((tool ?? FunTool.hammer).next),
+                              child: OutlinedButton(
+                                onPressed: () => change(
+                                  tool == null ? FunTool.hammer : null,
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(38, 20),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                  ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                  side: BorderSide(
+                                    color: tool == null
+                                        ? colors.outline
+                                        : colors.primary,
+                                    width: .8,
+                                  ),
+                                  backgroundColor: tool == null
+                                      ? null
+                                      : colors.primaryContainer,
+                                  foregroundColor: tool == null
+                                      ? colors.onSurfaceVariant
+                                      : colors.onPrimaryContainer,
+                                ),
+                                child: const Text(
+                                  'fun',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w300,
+                                    letterSpacing: .6,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         Flexible(
-                          fit: size.maxWidth > 420
-                              ? FlexFit.loose
-                              : FlexFit.tight,
                           flex: 3,
                           child: Tooltip(
                             message:
@@ -135,6 +182,7 @@ class DocumentStatusBar extends StatelessWidget {
                               onTap: () => _jump(context),
                               child: Align(
                                 alignment: Alignment.centerRight,
+                                widthFactor: 1,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,

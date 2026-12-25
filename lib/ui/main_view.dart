@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'dart:async';
 
 import 'package:booklet/ui/document_status_bar.dart';
+import 'package:booklet/ui/hammer_overlay.dart';
 import 'package:flutter/material.dart';
 
 import 'package:booklet/application/editor_controller.dart';
@@ -42,6 +43,8 @@ class MainViewState extends State<MainView> {
   int _searchNavigation = 0;
   final _editorKey = GlobalKey<EditorViewState>();
   double _navigationWidth = PagesNavigationView.defaultWidth;
+  final _viewerKey = GlobalKey();
+  FunTool? _tool;
   bool _isNavigationVisible = true;
 
   EditorVM get _viewModel => widget.controller.viewModel;
@@ -103,6 +106,9 @@ class MainViewState extends State<MainView> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
+        if (_tool != null)
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              setState(() => _tool = null),
         const SingleActivator(
           LogicalKeyboardKey.keyF,
           control: true,
@@ -233,20 +239,40 @@ class MainViewState extends State<MainView> {
                           ),
                         ],
                         Expanded(
-                          child: BaseDetailView(
-                            chat: _chat,
-                            controller: widget.controller,
-                            editorKey: _editorKey,
-                            isReadOnly: widget
-                                .controller
-                                .documentSettingsController
-                                .isReadOnly,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ExcludeFocus(
+                                excluding: _tool != null,
+                                child: RepaintBoundary(
+                                  key: _viewerKey,
+                                  child: BaseDetailView(
+                                    chat: _chat,
+                                    controller: widget.controller,
+                                    editorKey: _editorKey,
+                                    isReadOnly: widget
+                                        .controller
+                                        .documentSettingsController
+                                        .isReadOnly,
+                                  ),
+                                ),
+                              ),
+                              if (_tool case final tool?)
+                                HammerOverlay(
+                                  viewerKey: _viewerKey,
+                                  tool: tool,
+                                  onNextTool: () =>
+                                      setState(() => _tool = tool.next),
+                                ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
                   DocumentStatusBar(
+                    tool: _tool,
+                    onToolChanged: (tool) => setState(() => _tool = tool),
                     reading: _viewModel.reading,
                     onJump: (page) => _editorKey.currentState?.jumpToPage(page),
                     onScrollToTop: () => _editorKey.currentState?.scrollToTop(),
