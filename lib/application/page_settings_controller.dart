@@ -16,6 +16,13 @@ enum PageTexture {
   lines('Lines'),
   blackboard('Blackboard', fixed: true),
   honeycomb('Honeycomb', fixed: true),
+  parchment('Parchment', fixed: true),
+  linen('Linen', fixed: true),
+  cubes('Cubes', fixed: true),
+  waves('Waves', fixed: true),
+  contours('Contours', fixed: true),
+  blueprint('Blueprint', fixed: true),
+  watercolor('Watercolor', fixed: true),
   image('Image', fixed: true);
 
   const PageTexture(this.label, {this.fixed = false});

@@ -149,7 +149,9 @@ void main() {
       pages.updateBorder(PageBorderStyle.floral);
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
-      for (final pattern in [PageTexture.blackboard, PageTexture.honeycomb]) {
+      for (final pattern in PageTexture.values.where(
+        (p) => p.fixed && p != PageTexture.image,
+      )) {
         pages.updateTexture(pattern);
         await tester.pumpWidget(
           MaterialApp(
