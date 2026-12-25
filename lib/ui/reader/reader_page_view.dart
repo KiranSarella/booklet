@@ -185,6 +185,12 @@ class ReaderPageViewState extends State<ReaderPageView> {
                               : 0,
                         ),
                         child: PageView(
+                          viewportHeight: constraints.maxHeight,
+                          pageTop: widget.controller.editorTheme.fillsViewport
+                              ? 0
+                              : MediaQuery.sizeOf(context).width < 600
+                              ? 8
+                              : 24,
                           readerLayout: true,
                           editorTheme: widget.controller.editorTheme,
                           page: widget.controller.selectedPage,

@@ -40,7 +40,7 @@ Used flutter to make it platform independent.
 #### Chart Component
 ![](/readme-screenshots/statistical-chart.jpeg)
 
-#### Math Component
+#### Math Graph Component
 ![](/readme-screenshots/math.jpeg)
 
 #### 3d-model Component
@@ -55,7 +55,8 @@ Used flutter to make it platform independent.
 #### Custom Components Composer
 ![](/readme-screenshots/compose.jpeg)
 
-
+#### Page Borders and Patterns
+![](/readme-screenshots/page-border.jpeg)
 
 
 # Flutter

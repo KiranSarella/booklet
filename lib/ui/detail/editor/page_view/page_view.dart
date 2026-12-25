@@ -1,3 +1,4 @@
+import 'package:booklet/ui/detail/editor/page_settings/page_texture_painter.dart';
 import 'package:booklet/ui/components/focus_bar.dart';
 import 'package:booklet/business/page_content.dart';
 import 'package:booklet/ui/components/component_box.dart';
@@ -8,6 +9,8 @@ import 'package:flutter/material.dart';
 class PageView extends StatelessWidget {
   const PageView({
     super.key,
+    this.viewportHeight = double.infinity,
+    this.pageTop = 0,
     this.readerLayout = false,
     this.previewIndex,
     this.preview,
@@ -27,6 +30,7 @@ class PageView extends StatelessWidget {
 
   final int? previewIndex;
   final Widget? preview;
+  final double viewportHeight, pageTop;
   final bool readerLayout;
   final bool fillAvailableWidth;
   final Set<ComponentBox> searchComponents;
@@ -137,6 +141,7 @@ class PageView extends StatelessWidget {
       ),
     );
 
+    final wide = fillAvailableWidth || editorTheme.fillsViewport;
     return Theme(
       data: pageTheme,
       child: GestureDetector(
@@ -145,24 +150,57 @@ class PageView extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: readerLayout ? 0 : 900,
-              maxWidth: fillAvailableWidth || editorTheme.fillsViewport
+              maxWidth: wide
                   ? double.infinity
                   : editorTheme.maxContentWidth ?? double.infinity,
             ),
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(color: editorTheme.pageBackgroundColor),
-              clipBehavior: Clip.antiAlias,
-              padding: EdgeInsets.all(
-                readerLayout
-                    ? (MediaQuery.sizeOf(context).width < 600 ? 12 : 32)
-                    : 60,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: _buildComponents(),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // A4 portrait proportions are a minimum, so long pages can grow.
+                final minHeight = wide
+                    ? (readerLayout ? 0.0 : 900.0)
+                    : constraints.maxWidth * 297 / 210;
+                return Container(
+                  constraints: BoxConstraints(minHeight: minHeight),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: editorTheme.pageBackgroundColor,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      if (editorTheme.textureEnabled ||
+                          editorTheme.borderEnabled)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: PageArtwork(
+                              theme: editorTheme,
+                              framePage: !wide,
+                              viewportHeight: viewportHeight,
+                              pageTop: pageTop,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.all(
+                          readerLayout && editorTheme.borderEnabled
+                              ? 40
+                              : readerLayout
+                              ? (MediaQuery.sizeOf(context).width < 600
+                                    ? 12
+                                    : 32)
+                              : 60,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: _buildComponents(),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),

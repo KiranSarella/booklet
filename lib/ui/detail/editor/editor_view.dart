@@ -690,105 +690,118 @@ May this day of your birth be auspicious!
                     color: widePage && !showRuler
                         ? widget.controller.editorTheme.pageBackgroundColor
                         : Theme.of(context).scaffoldBackgroundColor,
-                    child: SizedBox.expand(
-                      child: NotificationListener<ScrollMetricsNotification>(
-                        onNotification: (event) {
-                          if (event.depth == 0) _measure();
-                          return false;
-                        },
-                        child: SingleChildScrollView(
-                          key: _viewportKey,
-                          controller: _scrollController,
-                          padding: EdgeInsets.fromLTRB(
-                            _showMinimap
-                                ? minimapLeft + minimapWidth + minimapGap
-                                : (widePage ? 0 : pageMargin),
-                            pageTop,
-                            widePage ? 0 : pageMargin - gutter,
-                            widePage ? 0 : pageMargin,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: widePage
-                                    ? double.infinity
-                                    : PageSettingsController
-                                              .normalContentWidth +
-                                          gutter,
+                    child: LayoutBuilder(
+                      builder: (context, viewport) =>
+                          NotificationListener<ScrollMetricsNotification>(
+                            onNotification: (event) {
+                              if (event.depth == 0) _measure();
+                              return false;
+                            },
+                            child: SingleChildScrollView(
+                              key: _viewportKey,
+                              controller: _scrollController,
+                              padding: EdgeInsets.fromLTRB(
+                                _showMinimap
+                                    ? minimapLeft + minimapWidth + minimapGap
+                                    : (widePage ? 0 : pageMargin),
+                                pageTop,
+                                widePage ? 0 : pageMargin - gutter,
+                                widePage ? 0 : pageMargin,
                               ),
-                              child: Stack(
-                                children: [
-                                  Padding(
-                                    padding: EdgeInsets.only(right: gutter),
-                                    child: Container(
-                                      key: _paperKey,
-                                      decoration: BoxDecoration(
-                                        boxShadow: widePage
-                                            ? null
-                                            : [
-                                                BoxShadow(
-                                                  color: Colors.grey.withValues(
-                                                    alpha: 0.1,
-                                                  ),
-                                                  blurRadius: 30,
-                                                  offset: const Offset(0, -2),
-                                                ),
-                                              ],
-                                      ),
-                                      child: PageView(
-                                        previewIndex: previewIndex,
-                                        preview:
-                                            preview != null &&
-                                                previewIndex != null
-                                            ? AiPagePreview(
-                                                key: ObjectKey(preview.turn),
-                                                chat: widget.chat!,
-                                                editor: widget.controller,
-                                                turn: preview.turn,
-                                              )
-                                            : null,
-                                        fillAvailableWidth: widePage,
-                                        searchComponents: matches
-                                            .map((m) => m.component)
-                                            .toSet(),
-                                        activeSearchComponent: matches.isEmpty
-                                            ? null
-                                            : matches[_searchIndex %
-                                                      matches.length]
-                                                  .component,
-                                        editorTheme:
-                                            widget.controller.editorTheme,
-                                        page: widget.controller.selectedPage,
-                                        onSelectComponent: selectComponent,
-                                        onSelectComponentRange:
-                                            selectComponentRange,
-                                        onCreateEntryBelow: _createEntryBelow,
-                                        onBackspaceAtStart:
-                                            _mergeTextComponentWithPrevious,
-                                        onMoveToAdjacentTextComponent:
-                                            _moveToTextComponent,
-                                        onPasteText: _pasteTextAt,
-                                        onTapEmptySpace: clearSelectionAndFocus,
-                                      ),
-                                    ),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: widePage
+                                        ? double.infinity
+                                        : PageSettingsController
+                                                  .normalContentWidth +
+                                              gutter,
                                   ),
-                                  if (showRuler)
-                                    Positioned(
-                                      right: 8,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: 44,
-                                      child: PageRuler(
-                                        metrics: _viewModel.reading,
-                                        onJump: jumpToPage,
+                                  child: Stack(
+                                    children: [
+                                      Padding(
+                                        padding: EdgeInsets.only(right: gutter),
+                                        child: Container(
+                                          key: _paperKey,
+                                          decoration: BoxDecoration(
+                                            boxShadow: widePage
+                                                ? null
+                                                : [
+                                                    BoxShadow(
+                                                      color: Colors.grey
+                                                          .withValues(
+                                                            alpha: 0.1,
+                                                          ),
+                                                      blurRadius: 30,
+                                                      offset: const Offset(
+                                                        0,
+                                                        -2,
+                                                      ),
+                                                    ),
+                                                  ],
+                                          ),
+                                          child: PageView(
+                                            viewportHeight: viewport.maxHeight,
+                                            pageTop: pageTop,
+                                            previewIndex: previewIndex,
+                                            preview:
+                                                preview != null &&
+                                                    previewIndex != null
+                                                ? AiPagePreview(
+                                                    key: ObjectKey(
+                                                      preview.turn,
+                                                    ),
+                                                    chat: widget.chat!,
+                                                    editor: widget.controller,
+                                                    turn: preview.turn,
+                                                  )
+                                                : null,
+                                            fillAvailableWidth: widePage,
+                                            searchComponents: matches
+                                                .map((m) => m.component)
+                                                .toSet(),
+                                            activeSearchComponent:
+                                                matches.isEmpty
+                                                ? null
+                                                : matches[_searchIndex %
+                                                          matches.length]
+                                                      .component,
+                                            editorTheme:
+                                                widget.controller.editorTheme,
+                                            page:
+                                                widget.controller.selectedPage,
+                                            onSelectComponent: selectComponent,
+                                            onSelectComponentRange:
+                                                selectComponentRange,
+                                            onCreateEntryBelow:
+                                                _createEntryBelow,
+                                            onBackspaceAtStart:
+                                                _mergeTextComponentWithPrevious,
+                                            onMoveToAdjacentTextComponent:
+                                                _moveToTextComponent,
+                                            onPasteText: _pasteTextAt,
+                                            onTapEmptySpace:
+                                                clearSelectionAndFocus,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                ],
+                                      if (showRuler)
+                                        Positioned(
+                                          right: 8,
+                                          top: 0,
+                                          bottom: 0,
+                                          width: 44,
+                                          child: PageRuler(
+                                            metrics: _viewModel.reading,
+                                            onJump: jumpToPage,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
                     ),
                   ),
                 ),

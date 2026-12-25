@@ -1,3 +1,5 @@
+import 'page_decoration_settings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:booklet/application/system_fonts.dart';
 import 'package:booklet/application/appearance_mode.dart';
@@ -165,7 +167,9 @@ class PageSettingsDialog extends StatelessWidget {
                   color: viewModel.pageBackgroundColor,
                   onChanged: viewModel.updatePageBackgroundColor,
                 ),
-
+                PageDecorationSettings(
+                  settings: viewModel.pageSettingsController,
+                ),
                 _ThemeColorRow(
                   label: 'Text',
                   color: viewModel.textColor,

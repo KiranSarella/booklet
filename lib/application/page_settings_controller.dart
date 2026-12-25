@@ -8,6 +8,53 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:booklet/application/appearance_mode.dart';
 import 'package:booklet/application/document_settings_controller.dart';
 
+const _defaultColorTransparency = 32;
+
+enum PageTexture {
+  dots('Dots'),
+  grid('Grid'),
+  lines('Lines'),
+  blackboard('Blackboard', fixed: true),
+  honeycomb('Honeycomb', fixed: true),
+  image('Image', fixed: true);
+
+  const PageTexture(this.label, {this.fixed = false});
+  final bool fixed;
+  final String label;
+  static PageTexture parse(Object? value) =>
+      values.firstWhere((t) => t.name == value, orElse: () => dots);
+  static bool wasEnabled(Object? value) => values.any((t) => t.name == value);
+}
+
+enum PageBorderStyle {
+  floral('Floral'),
+  mango('Mango vine'),
+  vineyard('Vineyard'),
+  rangoli('Kolam'),
+  dottedKolam('Dotted kolam'),
+  loopKolam('Loop kolam'),
+  diwali('Hanging diyas'),
+  peacock('Peacock'),
+  gold('Golden diya'),
+  spider('Spider-Man'),
+  bat('Batman'),
+  snow('Snowflakes'),
+  oranges('Oranges'),
+  bells('Holiday bells'),
+  candles('Candlelight'),
+  roses('Love'),
+  donald('Donald Duck'),
+  mechanical('Mechanical'),
+  birds('Birds'),
+  ocean('Sea animals'),
+  sciFi('Sci-fi');
+
+  const PageBorderStyle(this.label);
+  final String label;
+  static PageBorderStyle parse(Object? value) =>
+      values.firstWhere((b) => b.name == value, orElse: () => floral);
+}
+
 enum PageWidth { normal, wide }
 
 enum PageFontRole { body, headings }
@@ -124,6 +171,37 @@ class PageSettingsController extends ChangeNotifier {
   Color get subheadingColor => _activePalette.subheadingColor;
   Color get textColor => _activePalette.textColor;
   Color get styleColor => _activePalette.styleColor;
+  bool get textureEnabled => _activePalette.textureEnabled;
+  bool get borderEnabled => _activePalette.borderEnabled;
+  PageBorderStyle get borderStyle => _activePalette.borderStyle;
+  void setTextureEnabled(bool enabled) =>
+      _update(() => _activePalette.textureEnabled = enabled);
+  void setBorderEnabled(bool enabled) =>
+      _update(() => _activePalette.borderEnabled = enabled);
+  void updateBorder(PageBorderStyle value) => _update(() {
+    _activePalette.borderStyle = value;
+    _activePalette.borderEnabled = true;
+  });
+  PageTexture get texture => _activePalette.texture;
+  String? get backgroundImage => _activePalette.backgroundImage;
+  int get backgroundColorTransparency =>
+      _activePalette.backgroundColorTransparency;
+  void updateBackgroundColorTransparency(int percent, {bool persist = true}) {
+    _activePalette.backgroundColorTransparency = percent.clamp(0, 100);
+    notifyListeners();
+    if (persist) _persist();
+  }
+
+  void setBackgroundImage(String path) => _update(() {
+    _activePalette.backgroundImage = path;
+    _activePalette.textureEnabled = true;
+    _activePalette.texture = PageTexture.image;
+  });
+  void updateTexture(PageTexture value) => _update(() {
+    _activePalette.textureEnabled = true;
+    _activePalette.texture = value;
+  });
+
   Color get pageBackgroundColor => _activePalette.pageBackgroundColor;
   String get bodyFont => _activePalette.bodyFont;
   String get headingsFont => _activePalette.headingsFont;
@@ -159,6 +237,15 @@ class PageSettingsController extends ChangeNotifier {
   void updatePageWidth(PageWidth width) => _update(() => _pageWidth = width);
 
   void applyTheme(PageColorTheme theme) => _update(() {
+    _activePalette.textureEnabled = theme.textureEnabled;
+    _activePalette.borderEnabled = theme.borderEnabled;
+    _activePalette.borderStyle = theme.borderStyle;
+    _activePalette.texture = theme.texture;
+    if (theme.texture == PageTexture.image) {
+      _activePalette.backgroundImage = theme.backgroundImage;
+      _activePalette.backgroundColorTransparency =
+          theme.backgroundColorTransparency;
+    }
     _activePalette.pageBackgroundColor = theme.pageBackgroundColor;
     _activePalette.textColor = theme.textColor;
     _activePalette.headingColor = theme.headingColor;
@@ -170,6 +257,12 @@ class PageSettingsController extends ChangeNotifier {
   Future<void> addCurrentTheme(String name) async {
     final theme = PageColorTheme(
       name: name,
+      textureEnabled: textureEnabled,
+      borderEnabled: borderEnabled,
+      borderStyle: borderStyle,
+      texture: texture,
+      backgroundColorTransparency: backgroundColorTransparency,
+      backgroundImage: texture == PageTexture.image ? backgroundImage : null,
       pageBackgroundColor: pageBackgroundColor,
       textColor: textColor,
       headingColor: headingColor,
@@ -307,6 +400,12 @@ class PageSettingsController extends ChangeNotifier {
 class PageColorTheme {
   const PageColorTheme({
     required this.name,
+    this.backgroundImage,
+    this.backgroundColorTransparency = _defaultColorTransparency,
+    this.textureEnabled = false,
+    this.borderEnabled = false,
+    this.borderStyle = PageBorderStyle.floral,
+    this.texture = PageTexture.dots,
     required this.pageBackgroundColor,
     required this.textColor,
     required this.headingColor,
@@ -317,6 +416,11 @@ class PageColorTheme {
   });
 
   final String name;
+  final int backgroundColorTransparency;
+  final String? backgroundImage;
+  final bool textureEnabled, borderEnabled;
+  final PageBorderStyle borderStyle;
+  final PageTexture texture;
   final Color pageBackgroundColor;
   final Color textColor;
   final Color headingColor;
@@ -346,6 +450,19 @@ class PageColorTheme {
   ];
 
   factory PageColorTheme.fromJson(Map<String, dynamic> json) => PageColorTheme(
+    backgroundColorTransparency:
+        (json['colorTransparency'] as int? ?? _defaultColorTransparency).clamp(
+          0,
+          100,
+        ),
+    backgroundImage: json['backgroundImage'] as String?,
+    textureEnabled:
+        json['textureEnabled'] as bool? ??
+        PageTexture.wasEnabled(json['texture']),
+    borderEnabled:
+        json['borderEnabled'] as bool? ?? (json['texture'] == 'floral'),
+    borderStyle: PageBorderStyle.parse(json['borderStyle']),
+    texture: PageTexture.parse(json['texture']),
     name: json['name'] as String,
     pageBackgroundColor: Color(json['pageBackground'] as int),
     textColor: Color(json['text'] as int),
@@ -358,6 +475,12 @@ class PageColorTheme {
 
   Map<String, Object> toJson() => {
     'name': name,
+    'colorTransparency': backgroundColorTransparency,
+    'backgroundImage': ?backgroundImage,
+    'textureEnabled': textureEnabled,
+    'borderEnabled': borderEnabled,
+    'borderStyle': borderStyle.name,
+    'texture': texture.name,
     'pageBackground': pageBackgroundColor.toARGB32(),
     'text': textColor.toARGB32(),
     'headings': headingColor.toARGB32(),
@@ -448,11 +571,32 @@ class _Palette {
   Color subheadingColor;
   Color textColor;
   Color styleColor;
+  int backgroundColorTransparency = _defaultColorTransparency;
+  String? backgroundImage;
+  bool textureEnabled = false, borderEnabled = false;
+  PageBorderStyle borderStyle = PageBorderStyle.floral;
+  PageTexture texture = PageTexture.dots;
   Color pageBackgroundColor;
   String bodyFont;
   String headingsFont;
 
   void load(SharedPreferences preferences, String prefix) {
+    backgroundColorTransparency =
+        (preferences.getInt('$prefix.colorTransparency') ??
+                _defaultColorTransparency)
+            .clamp(0, 100);
+    backgroundImage = preferences.getString('$prefix.image');
+    final savedTexture = preferences.getString('$prefix.texture');
+    texture = PageTexture.parse(savedTexture);
+    textureEnabled =
+        preferences.getBool('$prefix.textureEnabled') ??
+        PageTexture.wasEnabled(savedTexture);
+    borderEnabled =
+        preferences.getBool('$prefix.borderEnabled') ??
+        (savedTexture == 'floral');
+    borderStyle = PageBorderStyle.parse(
+      preferences.getString('$prefix.borderStyle'),
+    );
     titleColor = _readColor(preferences, '$prefix.title', titleColor);
     headingColor = _readColor(preferences, '$prefix.heading', headingColor);
     subheadingColor = _readColor(
@@ -473,6 +617,17 @@ class _Palette {
   }
 
   void save(SharedPreferences preferences, String prefix) {
+    if (backgroundImage != null) {
+      preferences.setString('$prefix.image', backgroundImage!);
+    }
+    preferences.setInt(
+      '$prefix.colorTransparency',
+      backgroundColorTransparency,
+    );
+    preferences.setBool('$prefix.textureEnabled', textureEnabled);
+    preferences.setBool('$prefix.borderEnabled', borderEnabled);
+    preferences.setString('$prefix.borderStyle', borderStyle.name);
+    preferences.setString('$prefix.texture', texture.name);
     preferences.setInt('$prefix.title', titleColor.toARGB32());
     preferences.setInt('$prefix.heading', headingColor.toARGB32());
     preferences.setInt('$prefix.subheading', subheadingColor.toARGB32());

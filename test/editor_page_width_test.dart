@@ -34,6 +34,21 @@ void main() {
       tester.widget<SingleChildScrollView>(scroll).padding,
       isNot(EdgeInsets.zero),
     );
+    final normal = find.byType(editor.PageView);
+    expect(tester.getSize(normal).width, 840);
+    expect(tester.getSize(normal).height, closeTo(1188, 0.01));
+    theme.setBorderEnabled(true);
+    await tester.pump();
+    final frame = find
+        .descendant(of: normal, matching: find.byType(CustomPaint))
+        .first;
+    expect(tester.getSize(frame), tester.getSize(normal));
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    await tester.pump();
+    final resized = tester.getSize(normal);
+    expect(resized.width, lessThan(840));
+    expect(resized.height, closeTo(resized.width * 297 / 210, .01));
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
     theme.updatePageWidth(PageWidth.wide);
     await tester.pump();
     expect(
