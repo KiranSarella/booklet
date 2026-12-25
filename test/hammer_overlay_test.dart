@@ -40,12 +40,12 @@ void main() {
         ),
       ),
     );
-    Future<int?> red([int x = 410]) => tester.runAsync(() async {
+    Future<int?> red([int x = 410, int y = 300]) => tester.runAsync(() async {
       final boundary =
           output.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage();
       final data = await image.toByteData();
-      final value = data!.getUint8((image.width * 300 + x) * 4);
+      final value = data!.getUint8((image.width * y + x) * 4);
       image.dispose();
       return value;
     });
@@ -62,6 +62,20 @@ void main() {
       await tester.pumpWidget(app(null));
       await tester.pumpAndSettle();
       expect(await red(entry.value), 255);
+    }
+    for (final lens in [FunTool.convex, FunTool.concave]) {
+      await tester.pumpWidget(app(lens));
+      await tester.tapAt(const Offset(370, 300));
+      await tester.pumpAndSettle();
+      expect(await red(410), lens == FunTool.convex ? 0 : 255);
+      expect(await red(392), lens == FunTool.convex ? 0 : 255);
+      // The same straight edge bends back toward its original position.
+      expect(await red(410, 405), 255);
+      expect(await red(392, 405), 0);
+      await tester.pumpWidget(app(null));
+      await tester.pumpAndSettle();
+      expect(await red(392), 0);
+      expect(await red(410), 255);
     }
     await tester.pumpWidget(app(FunTool.saw));
     await tester.dragFrom(const Offset(388, 270), const Offset(0, 60));

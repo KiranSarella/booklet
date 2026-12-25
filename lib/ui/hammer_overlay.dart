@@ -13,9 +13,12 @@ enum FunTool {
   fire('Flamethrower', Icons.local_fire_department),
   saw('Chainsaw', Icons.carpenter),
   spray('Spray paint', Icons.format_paint),
-  liquidify('Liquidify', Icons.water_drop);
+  liquidify('Liquidify', Icons.water_drop),
+  convex('Convex', Icons.zoom_in, -.8),
+  concave('Concave', Icons.zoom_out, 1.05);
 
-  const FunTool(this.label, this.icon);
+  const FunTool(this.label, this.icon, [this.distortion]);
+  final double? distortion;
   final String label;
   final IconData icon;
 
@@ -77,7 +80,63 @@ class _HammerOverlayState extends State<HammerOverlay>
     return path;
   }
 
+  ui.Image? lensImage;
+  Size? lensSize;
+
+  void movePointer(Offset point) {
+    if (widget.tool.distortion != null) captureLens();
+    setState(() => pointer = point);
+  }
+
+  @override
+  void didUpdateWidget(HammerOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tool.distortion == null) {
+      lensImage?.dispose();
+      lensImage = null;
+    } else if (pointer != null && lensImage == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.tool.distortion != null && pointer != null) {
+          movePointer(pointer!);
+        }
+      });
+    }
+  }
+
+  // Freeze the page and accumulated marks once, excluding the cursor.
+  void captureLens() {
+    final viewer = widget.viewerKey?.currentContext?.findRenderObject();
+    if (viewer is! RenderRepaintBoundary || viewer.size.isEmpty) return;
+    final size = viewer.size;
+    if (lensImage != null && lensSize == size) return;
+    lensImage?.dispose();
+    lensSize = size;
+    final scale = min(
+      View.of(context).devicePixelRatio,
+      4096 / size.longestSide,
+    );
+    final mesh = surface;
+    if (mesh == null || mesh.size != size) {
+      lensImage = viewer.toImageSync(pixelRatio: scale);
+      return;
+    }
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(scale);
+    _PagePainter(mesh, mesh.revision).paint(canvas, size);
+    _Effects(marks).paint(canvas, size);
+    final picture = recorder.endRecording();
+    lensImage = picture.toImageSync(
+      (size.width * scale).ceil(),
+      (size.height * scale).ceil(),
+    );
+    picture.dispose();
+  }
+
   void draw(Offset point, {bool start = false}) {
+    if (widget.tool.distortion != null) {
+      movePointer(point);
+      return;
+    }
     final from = start ? point : previous ?? point;
     final distance = (point - from).distance;
     if (!start && distance < 5) return;
@@ -178,7 +237,7 @@ class _HammerOverlayState extends State<HammerOverlay>
         if (widget.tool == FunTool.spray) {
           add(dots, ink);
         }
-      case FunTool.liquidify:
+      case FunTool.liquidify || FunTool.convex || FunTool.concave:
         return;
     }
     setState(() {
@@ -194,6 +253,7 @@ class _HammerOverlayState extends State<HammerOverlay>
   @override
   void dispose() {
     surface?.dispose();
+    lensImage?.dispose();
     swing.dispose();
     super.dispose();
   }
@@ -203,7 +263,7 @@ class _HammerOverlayState extends State<HammerOverlay>
     autofocus: true,
     child: MouseRegion(
       cursor: SystemMouseCursors.precise,
-      onHover: (event) => setState(() => pointer = event.localPosition),
+      onHover: (event) => movePointer(event.localPosition),
       onExit: (_) => setState(() => pointer = null),
       child: Listener(
         behavior: HitTestBehavior.opaque,
@@ -247,10 +307,24 @@ class _HammerOverlayState extends State<HammerOverlay>
                 child: CustomPaint(painter: _Effects(List.of(marks))),
               ),
             ),
-            if (pointer case final point?)
+            if (pointer case final point?) ...[
+              if (widget.tool.distortion case final strength?)
+                if (lensImage case final image?)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _GlassPainter(
+                          image,
+                          lensSize!,
+                          point,
+                          strength,
+                        ),
+                      ),
+                    ),
+                  ),
               Positioned(
-                left: point.dx + 2,
-                top: point.dy - 24,
+                left: point.dx + (widget.tool.distortion == null ? 2 : 102),
+                top: point.dy + (widget.tool.distortion == null ? -24 : 80),
                 child: RotationTransition(
                   turns: Tween(
                     begin: -.16,
@@ -259,6 +333,7 @@ class _HammerOverlayState extends State<HammerOverlay>
                   child: Icon(widget.tool.icon, size: 28),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -337,6 +412,8 @@ class _PageMesh {
       FunTool.fire => 56.0,
       FunTool.spray => 28.0,
       FunTool.liquidify => 84.0,
+      FunTool.convex ||
+      FunTool.concave => throw StateError("Lenses are live overlays"),
     };
     final normal = Offset.fromDirection((to - from).direction + pi / 2);
     final steps = max(1, ((to - from).distance / 14).ceil());
@@ -357,6 +434,8 @@ class _PageMesh {
           if (weight <= 0) continue;
           final falloff = weight * weight;
           switch (tool) {
+            case FunTool.convex || FunTool.concave:
+              return;
             case FunTool.hammer:
               // Offset each wedge independently along the matching crack rays.
               const arc = pi / 5;
@@ -441,4 +520,76 @@ class _PagePainter extends CustomPainter {
   @override
   bool shouldRepaint(_PagePainter oldDelegate) =>
       mesh != oldDelegate.mesh || revision != oldDelegate.revision;
+}
+
+// Warp a local grid with a smooth return to the original page at the edge.
+class _GlassPainter extends CustomPainter {
+  _GlassPainter(this.image, this.pageSize, this.center, this.strength);
+  final ui.Image image;
+  final Size pageSize;
+  final Offset center;
+  final double strength;
+
+  static const radius = 144.0;
+  static const cells = 64;
+  static const stride = cells + 1;
+  static final grid = List.generate(
+    stride * stride,
+    (i) => Offset((i % stride) * 2 / cells - 1, (i ~/ stride) * 2 / cells - 1),
+  );
+  static final indices = <int>[
+    for (int i = 0; i < stride * cells; i++)
+      if (i % stride != cells) ...[
+        i,
+        i + 1,
+        i + stride,
+        i + stride,
+        i + 1,
+        i + stride + 1,
+      ],
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size != pageSize) return;
+    final positions = <Offset>[];
+    final samples = <Offset>[];
+    for (final p in grid) {
+      final weight = max(0.0, 1 - p.distanceSquared);
+      final source = center + p * (radius * (1 + strength * weight * weight));
+      positions.add(center + p * radius);
+      samples.add(
+        Offset(
+          source.dx * image.width / size.width,
+          source.dy * image.height / size.height,
+        ),
+      );
+    }
+    final shader = ui.ImageShader(
+      image,
+      TileMode.clamp,
+      TileMode.clamp,
+      Matrix4.identity().storage,
+      filterQuality: FilterQuality.low,
+    );
+    final vertices = ui.Vertices(
+      ui.VertexMode.triangles,
+      positions,
+      indices: indices,
+      textureCoordinates: samples,
+    );
+    canvas.clipRect(Offset.zero & size);
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
+    );
+    canvas.drawVertices(vertices, BlendMode.srcOver, Paint()..shader = shader);
+    vertices.dispose();
+    shader.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_GlassPainter oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.strength != strength ||
+      oldDelegate.image != image;
 }
