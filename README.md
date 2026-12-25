@@ -23,6 +23,10 @@ Used flutter to make it platform independent.
 - [ ] iOS mobiles
 - [ ] web (published from desktop app)
 
+# Presentation Tools
+
+Open **Presentation Tools** beside **fun** in the status bar. Choose the laser pointer, 2× magnifier, or spotlight, then move the mouse over the document. With the laser pointer, click and drag to draw a curve. Each curve stays visible for two seconds after release and fades over the next second. Right-click in the document to cycle tools. Press **Esc** to resume editing and scrolling.
+
 # Screenshots
 
 #### Side bar, Editor, Minimap

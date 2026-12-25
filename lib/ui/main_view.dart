@@ -1,3 +1,5 @@
+import 'presentation_overlay.dart';
+
 import 'package:booklet/application/ai_repository.dart';
 import 'package:booklet/ui/sidebar/ai/ai_chat_vm.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +47,16 @@ class MainViewState extends State<MainView> {
   double _navigationWidth = PagesNavigationView.defaultWidth;
   final _viewerKey = GlobalKey();
   FunTool? _tool;
+  PresentationTool? _presentation;
+  bool get _overlayActive => _tool != null || _presentation != null;
+
+  void _setOverlay({FunTool? fun, PresentationTool? presentation}) {
+    setState(() {
+      _tool = fun;
+      _presentation = presentation;
+    });
+  }
+
   bool _isNavigationVisible = true;
 
   EditorVM get _viewModel => widget.controller.viewModel;
@@ -106,9 +118,8 @@ class MainViewState extends State<MainView> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
-        if (_tool != null)
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              setState(() => _tool = null),
+        if (_overlayActive)
+          const SingleActivator(LogicalKeyboardKey.escape): () => _setOverlay(),
         const SingleActivator(
           LogicalKeyboardKey.keyF,
           control: true,
@@ -243,7 +254,7 @@ class MainViewState extends State<MainView> {
                             fit: StackFit.expand,
                             children: [
                               ExcludeFocus(
-                                excluding: _tool != null,
+                                excluding: _overlayActive,
                                 child: RepaintBoundary(
                                   key: _viewerKey,
                                   child: BaseDetailView(
@@ -257,6 +268,13 @@ class MainViewState extends State<MainView> {
                                   ),
                                 ),
                               ),
+                              if (_presentation case final presentation?)
+                                PresentationOverlay(
+                                  tool: presentation,
+                                  onNextTool: () => _setOverlay(
+                                    presentation: presentation.next,
+                                  ),
+                                ),
                               if (_tool case final tool?)
                                 HammerOverlay(
                                   viewerKey: _viewerKey,
@@ -272,7 +290,10 @@ class MainViewState extends State<MainView> {
                   ),
                   DocumentStatusBar(
                     tool: _tool,
-                    onToolChanged: (tool) => setState(() => _tool = tool),
+                    onToolChanged: (tool) => _setOverlay(fun: tool),
+                    presentation: _presentation,
+                    onPresentationChanged: (tool) =>
+                        _setOverlay(presentation: tool),
                     reading: _viewModel.reading,
                     onJump: (page) => _editorKey.currentState?.jumpToPage(page),
                     onScrollToTop: () => _editorKey.currentState?.scrollToTop(),

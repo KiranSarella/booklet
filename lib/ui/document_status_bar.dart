@@ -1,3 +1,4 @@
+import 'presentation_overlay.dart';
 import 'hammer_overlay.dart';
 import 'detail/editor/reading_metrics.dart';
 
@@ -16,6 +17,8 @@ class DocumentStatusBar extends StatelessWidget {
     required this.onJump,
     required this.pageSettingsController,
     required this.documentSettingsController,
+    this.presentation,
+    this.onPresentationChanged,
     this.tool,
     this.onToolChanged,
     this.onUndo,
@@ -76,6 +79,8 @@ class DocumentStatusBar extends StatelessWidget {
     if (page != null && context.mounted) onJump(page);
   }
 
+  final PresentationTool? presentation;
+  final ValueChanged<PresentationTool?>? onPresentationChanged;
   final FunTool? tool;
   final ValueChanged<FunTool?>? onToolChanged;
   final VoidCallback? onUndo;
@@ -127,6 +132,45 @@ class DocumentStatusBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        if (onPresentationChanged case final select?)
+                          PopupMenuButton<PresentationTool>(
+                            tooltip: presentation == null
+                                ? 'Presentation Tools'
+                                : '${presentation!.label} · Right-click to switch · Esc to exit',
+                            initialValue: presentation,
+                            onSelected: select,
+                            itemBuilder: (_) => [
+                              for (final option in PresentationTool.values)
+                                PopupMenuItem(
+                                  value: option,
+                                  child: Row(
+                                    children: [
+                                      Icon(option.icon, size: 18),
+                                      const SizedBox(width: 10),
+                                      Text(option.label),
+                                    ],
+                                  ),
+                                ),
+                              if (presentation != null) ...[
+                                const PopupMenuDivider(),
+                                PopupMenuItem(
+                                  onTap: () => select(null),
+                                  child: const Text('Exit presentation tools'),
+                                ),
+                              ],
+                            ],
+                            child: SizedBox(
+                              width: 36,
+                              height: 26,
+                              child: Icon(
+                                presentation?.icon ?? Icons.co_present,
+                                size: 18,
+                                color: presentation == null
+                                    ? colors.onSurfaceVariant
+                                    : colors.primary,
+                              ),
                             ),
                           ),
                         if (onToolChanged case final change?)
